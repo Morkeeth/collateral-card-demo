@@ -7,6 +7,7 @@ the weekend view. The desk never buys or sells stock. It can only allow a spend,
 repayment first, or refuse.
 """
 import csv
+from datetime import datetime, timezone
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation, ROUND_DOWN, ROUND_HALF_EVEN, ROUND_UP
 
@@ -178,18 +179,32 @@ def check_spend(book, limits, weekend, as_of_utc, amount_usd):
             "health_after": _hf(_health(weekend_power, debt + safe_total - cash))}
 
 
-def after_reopen(book, limits, weekend, amount_usd):
+def _rows(weekend):
+    """The recorded observation per stock for one weekend. Older weekends use the older pools."""
+    with OBSERVATIONS.open(newline="", encoding="utf-8") as source:
+        return {row["symbol"]: row for row in csv.DictReader(source) if row["weekend_friday"] == weekend}
+
+
+def weekend_as_of(book, weekend):
+    """The first moment every position has a closed Sunday candle: the latest candle close."""
+    rows = _rows(weekend)
+    missing = [s for s, _ in book.positions if s not in rows]
+    if missing:
+        raise ValueError(f"No recorded Base observation for {', '.join(missing)} on {weekend}.")
+    closed = max(int(rows[s]["sunday_candle_open_unix"]) + 3600 for s, _ in book.positions)
+    return datetime.fromtimestamp(closed, timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def after_reopen(book, limits, weekend, amount_usd, as_of_utc="2026-11-09T00:05:00Z"):
     """Lender health once the Aave feed reopened: the full spend versus the desk's answer."""
     cf = _d(limits.collateral_factor, "collateral_factor")
-    reopen = {}
-    with OBSERVATIONS.open(newline="", encoding="utf-8") as source:
-        for row in csv.DictReader(source):
-            if row["weekend_friday"] == weekend and row["pool"] == "main":
-                reopen[row["symbol"]] = (Decimal(row["reopen_usd"]), int(row["reopen_updated_at_unix"]))
+    rows = _rows(weekend)
+    reopen = {s: (Decimal(rows[s]["reopen_usd"]), int(rows[s]["reopen_updated_at_unix"]))
+              for s, _ in book.positions if s in rows}
     power = sum(reopen[s][0] * _d(u, "units") for s, u in book.positions) * cf
     debt = _d(book.debt_usd, "debt_usd")
     cash = _d(book.cash_usd, "cash_usd")
-    decision = check_spend(book, limits, weekend, "2026-11-09T00:05:00Z", amount_usd)
+    decision = check_spend(book, limits, weekend, as_of_utc, amount_usd)
     spent = _d(decision.get("allowed_usd", decision["amount_usd"]), "allowed")
     if decision["action"] == "REFUSE":
         spent = Decimal(0)
@@ -205,4 +220,56 @@ def after_reopen(book, limits, weekend, amount_usd):
         "floor": limits.min_health,
         "floor_breached_without_desk": without_hf < floor,
         "floor_breached_with_desk": with_hf < floor,
+    }
+
+
+def _outcome(decision, reopen):
+    held_back = decision["action"] != "ALLOW"
+    if held_back:
+        return "save" if reopen["floor_breached_without_desk"] else "false_alarm"
+    return "miss" if reopen["floor_breached_without_desk"] else "quiet"
+
+
+def all_weekends(book, limits, amount_usd):
+    """The same book, limits and ask on every recorded weekend. In-sample: the band was fitted here."""
+    with OBSERVATIONS.open(newline="", encoding="utf-8") as source:
+        weekends = sorted({row["weekend_friday"] for row in csv.DictReader(source)})
+    out, counts, withheld = [], {"save": 0, "false_alarm": 0, "miss": 0, "quiet": 0}, Decimal(0)
+    desk_amount_broke_floor, lender_also_said_no = [], 0
+    for weekend in weekends:
+        as_of = weekend_as_of(book, weekend)
+        decision = check_spend(book, limits, weekend, as_of, amount_usd)
+        reopen = after_reopen(book, limits, weekend, amount_usd, as_of_utc=as_of)
+        outcome = _outcome(decision, reopen)
+        counts[outcome] += 1
+        if outcome == "false_alarm":
+            withheld += _d(amount_usd, "amount_usd") - _d(reopen["with_desk"]["spent_usd"], "spent")
+        if reopen["floor_breached_with_desk"]:
+            desk_amount_broke_floor.append(weekend)
+        if outcome in ("save", "false_alarm") and not decision["lender_would_allow"]:
+            lender_also_said_no += 1
+        out.append({
+            "weekend_friday": weekend,
+            "as_of_utc": as_of,
+            "reopen_at_utc": datetime.fromtimestamp(reopen["reopen_at_unix"], timezone.utc)
+                                     .isoformat().replace("+00:00", "Z"),
+            "health_now": decision["health_now"],
+            "lender_would_allow": decision["lender_would_allow"],
+            "decision": {k: decision[k] for k in ("action", "allowed_usd", "reason") if k in decision},
+            "after_reopen": {"without_desk": reopen["without_desk"], "with_desk": reopen["with_desk"]},
+            "outcome": outcome,
+        })
+    return {
+        "mode": "historical replay",
+        "network": "Base",
+        "requested_usd": _usd(_d(amount_usd, "amount_usd")),
+        "floor": limits.min_health,
+        "weekends": out,
+        "counts": counts,
+        "held_back_where_lender_also_said_no": lender_also_said_no,
+        "withheld_on_false_alarms_usd": _usd(withheld),
+        "desk_amount_broke_floor": desk_amount_broke_floor,
+        "labels": ["historical replay", "in-sample: the 0.71 point band was fitted on these weekends",
+                   "demo book and 40 USDC ask chosen on the 6 November weekend",
+                   "demo book, not a real wallet", "no trades are placed"],
     }

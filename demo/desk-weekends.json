@@ -1,0 +1,242 @@
+{
+  "mode": "historical replay",
+  "network": "Base",
+  "requested_usd": "40.00",
+  "floor": "1.30",
+  "weekends": [
+    {
+      "weekend_friday": "2026-09-25",
+      "as_of_utc": "2026-09-28T00:00:00Z",
+      "reopen_at_utc": "2026-09-28T00:00:55Z",
+      "health_now": {
+        "lender_view": "1.570",
+        "weekend_view": "1.557",
+        "floor": "1.30"
+      },
+      "lender_would_allow": true,
+      "decision": {
+        "action": "ALLOW",
+        "reason": "Weekend health stays above the floor."
+      },
+      "after_reopen": {
+        "without_desk": {
+          "debt_usd": "390.00",
+          "health": "1.447"
+        },
+        "with_desk": {
+          "debt_usd": "390.00",
+          "health": "1.447",
+          "spent_usd": "40.00"
+        }
+      },
+      "outcome": "quiet"
+    },
+    {
+      "weekend_friday": "2026-10-02",
+      "as_of_utc": "2026-10-05T00:00:00Z",
+      "reopen_at_utc": "2026-10-05T00:00:45Z",
+      "health_now": {
+        "lender_view": "1.597",
+        "weekend_view": "1.592",
+        "floor": "1.30"
+      },
+      "lender_would_allow": true,
+      "decision": {
+        "action": "ALLOW",
+        "reason": "Weekend health stays above the floor."
+      },
+      "after_reopen": {
+        "without_desk": {
+          "debt_usd": "390.00",
+          "health": "1.477"
+        },
+        "with_desk": {
+          "debt_usd": "390.00",
+          "health": "1.477",
+          "spent_usd": "40.00"
+        }
+      },
+      "outcome": "quiet"
+    },
+    {
+      "weekend_friday": "2026-10-09",
+      "as_of_utc": "2026-10-12T00:00:00Z",
+      "reopen_at_utc": "2026-10-12T00:00:51Z",
+      "health_now": {
+        "lender_view": "1.596",
+        "weekend_view": "1.589",
+        "floor": "1.30"
+      },
+      "lender_would_allow": true,
+      "decision": {
+        "action": "ALLOW",
+        "reason": "Weekend health stays above the floor."
+      },
+      "after_reopen": {
+        "without_desk": {
+          "debt_usd": "390.00",
+          "health": "1.473"
+        },
+        "with_desk": {
+          "debt_usd": "390.00",
+          "health": "1.473",
+          "spent_usd": "40.00"
+        }
+      },
+      "outcome": "quiet"
+    },
+    {
+      "weekend_friday": "2026-10-16",
+      "as_of_utc": "2026-10-19T00:00:00Z",
+      "reopen_at_utc": "2026-10-19T00:00:53Z",
+      "health_now": {
+        "lender_view": "1.509",
+        "weekend_view": "1.521",
+        "floor": "1.30"
+      },
+      "lender_would_allow": true,
+      "decision": {
+        "action": "ALLOW",
+        "reason": "Weekend health stays above the floor."
+      },
+      "after_reopen": {
+        "without_desk": {
+          "debt_usd": "390.00",
+          "health": "1.404"
+        },
+        "with_desk": {
+          "debt_usd": "390.00",
+          "health": "1.404",
+          "spent_usd": "40.00"
+        }
+      },
+      "outcome": "quiet"
+    },
+    {
+      "weekend_friday": "2026-10-23",
+      "as_of_utc": "2026-10-26T00:00:00Z",
+      "reopen_at_utc": "2026-10-26T00:00:55Z",
+      "health_now": {
+        "lender_view": "1.521",
+        "weekend_view": "1.510",
+        "floor": "1.30"
+      },
+      "lender_would_allow": true,
+      "decision": {
+        "action": "ALLOW",
+        "reason": "Weekend health stays above the floor."
+      },
+      "after_reopen": {
+        "without_desk": {
+          "debt_usd": "390.00",
+          "health": "1.406"
+        },
+        "with_desk": {
+          "debt_usd": "390.00",
+          "health": "1.406",
+          "spent_usd": "40.00"
+        }
+      },
+      "outcome": "quiet"
+    },
+    {
+      "weekend_friday": "2026-10-30",
+      "as_of_utc": "2026-11-02T00:00:00Z",
+      "reopen_at_utc": "2026-11-02T01:00:39Z",
+      "health_now": {
+        "lender_view": "1.518",
+        "weekend_view": "1.514",
+        "floor": "1.30"
+      },
+      "lender_would_allow": true,
+      "decision": {
+        "action": "ALLOW",
+        "reason": "Weekend health stays above the floor."
+      },
+      "after_reopen": {
+        "without_desk": {
+          "debt_usd": "390.00",
+          "health": "1.411"
+        },
+        "with_desk": {
+          "debt_usd": "390.00",
+          "health": "1.411",
+          "spent_usd": "40.00"
+        }
+      },
+      "outcome": "quiet"
+    },
+    {
+      "weekend_friday": "2026-11-06",
+      "as_of_utc": "2026-11-09T00:00:00Z",
+      "reopen_at_utc": "2026-11-09T01:00:46Z",
+      "health_now": {
+        "lender_view": "1.413",
+        "weekend_view": "1.358",
+        "floor": "1.30"
+      },
+      "lender_would_allow": true,
+      "decision": {
+        "action": "CUT",
+        "allowed_usd": "26.31",
+        "reason": "Friday's lending price allows this spend. The weekend price does not. Spend at most 26.31 USDC now."
+      },
+      "after_reopen": {
+        "without_desk": {
+          "debt_usd": "390.00",
+          "health": "1.287"
+        },
+        "with_desk": {
+          "debt_usd": "376.31",
+          "health": "1.334",
+          "spent_usd": "26.31"
+        }
+      },
+      "outcome": "save"
+    },
+    {
+      "weekend_friday": "2026-11-13",
+      "as_of_utc": "2026-11-16T00:00:00Z",
+      "reopen_at_utc": "2026-11-16T01:00:49Z",
+      "health_now": {
+        "lender_view": "1.347",
+        "weekend_view": "1.361",
+        "floor": "1.30"
+      },
+      "lender_would_allow": false,
+      "decision": {
+        "action": "CUT",
+        "allowed_usd": "26.98",
+        "reason": "Both prices put this spend under the floor. Spend at most 26.98 USDC now."
+      },
+      "after_reopen": {
+        "without_desk": {
+          "debt_usd": "390.00",
+          "health": "1.263"
+        },
+        "with_desk": {
+          "debt_usd": "376.98",
+          "health": "1.307",
+          "spent_usd": "26.98"
+        }
+      },
+      "outcome": "save"
+    }
+  ],
+  "counts": {
+    "save": 2,
+    "false_alarm": 0,
+    "miss": 0,
+    "quiet": 6
+  },
+  "held_back_where_lender_also_said_no": 1,
+  "withheld_on_false_alarms_usd": "0.00",
+  "desk_amount_broke_floor": [],
+  "labels": [
+    "historical replay",
+    "in-sample: the 0.71 point band was fitted on these weekends",
+    "demo book and 40 USDC ask chosen on the 6 November weekend",
+    "demo book, not a real wallet",
+    "no trades are placed"
+  ]
+}

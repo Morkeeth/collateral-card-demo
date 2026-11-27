@@ -2,6 +2,8 @@
 
     python3 -B proof/run_desk.py --out demo/desk.json      # write the browser receipt
     python3 -B proof/run_desk.py --serve 8851              # loopback HTTP for an agent
+    python3 -B proof/run_desk.py --all-weekends --out demo/desk-weekends.json
+                                                           # same book and 40 USDC ask, all 8 weekends
 
 Endpoints when serving (loopback only):
     GET /desk                 positions, exposure, health in both views, limits, safe spend
@@ -15,7 +17,7 @@ import sys
 from urllib.parse import parse_qs, urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from collateral_card.desk import DEMO_BOOK, DEMO_LIMITS, after_reopen, check_spend, view
+from collateral_card.desk import DEMO_BOOK, DEMO_LIMITS, after_reopen, all_weekends, check_spend, view
 
 WEEKEND = "2026-11-06"
 AS_OF = "2026-11-09T00:05:00Z"
@@ -61,12 +63,14 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--out")
     parser.add_argument("--serve", type=int)
+    parser.add_argument("--all-weekends", action="store_true")
     args = parser.parse_args()
     if args.serve:
         server = ThreadingHTTPServer(("127.0.0.1", args.serve), Handler)
         print(f"Stock Desk on http://127.0.0.1:{args.serve}/desk", flush=True)
         server.serve_forever()
-    body = json.dumps(receipt(), indent=2) + "\n"
+    data = all_weekends(DEMO_BOOK, DEMO_LIMITS, "40.00") if args.all_weekends else receipt()
+    body = json.dumps(data, indent=2) + "\n"
     if args.out:
         Path(args.out).write_text(body, encoding="utf-8")
     else:
