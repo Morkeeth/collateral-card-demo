@@ -31,27 +31,27 @@ class AfterReopenTest(TestCase):
 
 class AllWeekendsTest(TestCase):
     def setUp(self):
-        self.run = all_weekends(DEMO_BOOK, DEMO_LIMITS, "40.00")
+        self.replay = all_weekends(DEMO_BOOK, DEMO_LIMITS, "40.00")
 
     def test_every_recorded_weekend_is_decided(self):
-        self.assertEqual(tuple(w["weekend_friday"] for w in self.run["weekends"]), WEEKENDS)
+        self.assertEqual(tuple(w["weekend_friday"] for w in self.replay["weekends"]), WEEKENDS)
 
     def test_as_of_is_after_the_candle_and_before_reopen(self):
-        for w in self.run["weekends"]:
+        for w in self.replay["weekends"]:
             self.assertLess(w["as_of_utc"], w["reopen_at_utc"], w["weekend_friday"])
 
     def test_outcome_counts_add_up(self):
-        c = self.run["counts"]
+        c = self.replay["counts"]
         self.assertEqual(c["save"] + c["false_alarm"] + c["miss"] + c["quiet"], len(WEEKENDS))
 
     def test_saved_weekend_is_a_save(self):
-        nov6 = next(w for w in self.run["weekends"] if w["weekend_friday"] == "2026-11-06")
+        nov6 = next(w for w in self.replay["weekends"] if w["weekend_friday"] == "2026-11-06")
         self.assertEqual(nov6["decision"]["action"], "CUT")
         self.assertEqual(nov6["outcome"], "save")
 
     def test_result_is_labelled_in_sample(self):
-        self.assertIn("in-sample", " ".join(self.run["labels"]))
+        self.assertIn("in-sample", " ".join(self.replay["labels"]))
 
     def test_receipt_matches_the_code(self):
         saved = json.loads((ROOT / "demo" / "desk-weekends.json").read_text(encoding="utf-8"))
-        self.assertEqual(saved, json.loads(json.dumps(self.run)))
+        self.assertEqual(saved, json.loads(json.dumps(self.replay)))
