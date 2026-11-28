@@ -15,6 +15,15 @@
         Over a weekend, the lender still prices tokenized stocks at Friday's close. An agent that borrows against them on Base can be told yes to a spend it cannot afford. The desk checks every spend at the Base pool price first.
       </p>
       <section class="ask" aria-label="One spend request, two answers">
+        <form class="try" id="try" data-testid="try" aria-label="Try your own spend" novalidate>
+          <label class="try-field try-amount"><span>Try your own spend</span>
+            <span class="try-usd"><span aria-hidden="true">$</span><input id="try-amount" name="amount" type="text" inputmode="decimal" autocomplete="off" value="40.00" aria-describedby="try-note" disabled /></span>
+          </label>
+          <label class="try-field try-weekend"><span>Saved weekend</span>
+            <select id="try-weekend" name="weekend" disabled><option value="2026-11-06">6 Nov</option></select>
+          </label>
+          <p class="try-note" id="try-note" role="status"></p>
+        </form>
         <p class="ask-request" data-testid="agent-request"><span id="ask-when">Before the lending price reopens</span>, the agent asks to spend <b class="num" id="ask-amount"></b><span id="ask-split"></span>.</p>
         <div class="answers">
           <div class="answer" data-testid="lender-answer">
@@ -30,6 +39,7 @@
       </section>
       <nav class="judge-links" aria-label="Explore the demo">
         <a href="https://github.com/Morkeeth/collateral-card-demo#verify-offline">Offline check instructions</a>
+        <a href="#weekends-heading">All eight weekends</a>
         <a href="#desk-heading">Open the desk</a>
         <a href="#paid-quote-heading">Open the paid quote</a>
         <a href="#earned-heading">Compare the two loans</a>
@@ -39,6 +49,18 @@
       </nav>
     </header>
 
+
+    <section class="weekends" data-testid="weekends" aria-labelledby="weekends-heading">
+      <h2 id="weekends-heading">The same spend on all eight saved weekends</h2>
+      <p class="section-note" id="weekends-summary" role="status">Loading the eight saved weekends…</p>
+      <div class="desk-table-wrap">
+        <table class="desk-table weekends-table" hidden>
+          <thead><tr><th scope="col">Weekend</th><th scope="col">Lender</th><th scope="col">Desk</th><th scope="col">Health at reopen, full spend</th><th scope="col">With the desk</th><th scope="col">Result</th></tr></thead>
+          <tbody id="weekends-rows"></tbody>
+        </table>
+      </div>
+      <p class="quote-provenance">Historical replay. Each weekend is decided at its last closed Sunday candle, before the lending price reopens. In-sample: the 0.71 point error band was fitted on these same weekends. Demo book, not a real wallet. Your amount stays in this page. <a href="demo/desk-weekends.json">Saved weekends</a></p>
+    </section>
 
     <section class="desk" data-testid="desk" aria-labelledby="desk-heading">
       <h2 id="desk-heading">The agent's desk before the reopen</h2>
@@ -344,6 +366,7 @@
   <script src="engine.js"></script>
   <script src="app.js"></script>
   <script src="quote.js"></script>
+  <script src="desk-rule.js"></script>
   <script src="desk.js"></script>
 </body>
 </html>

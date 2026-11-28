@@ -1,0 +1,150 @@
+"""The try-your-spend box on the page, driven in a real browser.
+
+Types amounts and picks weekends, then checks the page text against the Python desk
+(check_spend, after_reopen, view). Also checks the phone layout: the box and the desk's
+answer fit the first screen, and nothing sticks out past the right edge.
+
+Needs Playwright with Chromium. Skips when either is missing.
+"""
+import json
+import socket
+import sys
+import threading
+import unittest
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "proof"))
+from collateral_card.desk import DEMO_BOOK, DEMO_LIMITS, after_reopen, check_spend, view, weekend_as_of
+
+try:
+    from playwright.sync_api import sync_playwright
+except ImportError:  # pragma: no cover
+    sync_playwright = None
+
+CASES = (("2026-11-06", "40"), ("2026-11-06", "20"), ("2026-11-06", "26.32"), ("2026-11-13", "40"),
+         ("2026-11-06", "50.01"), ("2026-10-16", "45"), ("2026-09-25", "0.01"))
+
+
+class Quiet(SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+def money(text):
+    return f"${float(text):,.2f}"
+
+
+@unittest.skipIf(sync_playwright is None, "Playwright is not installed")
+class TryYourSpendPageTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        cls.server = ThreadingHTTPServer(("127.0.0.1", port), partial(Quiet, directory=str(ROOT)))
+        threading.Thread(target=cls.server.serve_forever, daemon=True).start()
+        cls.url = f"http://127.0.0.1:{port}/"
+        cls.pw = sync_playwright().start()
+        try:
+            cls.browser = cls.pw.chromium.launch(headless=True)
+        except Exception as exc:
+            cls.pw.stop()
+            cls.server.shutdown()
+            cls.server.server_close()
+            raise unittest.SkipTest(f"Chromium is not available: {exc}")
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.browser.close()
+        cls.pw.stop()
+        cls.server.shutdown()
+        cls.server.server_close()
+
+    def open(self, width, height):
+        page = self.browser.new_page(viewport={"width": width, "height": height})
+        errors = []
+        page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.goto(self.url, wait_until="networkidle")
+        page.wait_for_selector("#try-amount:not([disabled])", timeout=5000)
+        page.wait_for_selector("#desk-result:not([hidden])", timeout=5000)
+        page.evaluate("document.fonts.ready")
+        return page, errors
+
+    def test_typed_amounts_match_the_python_desk(self):
+        page, errors = self.open(390, 660)
+        for weekend, amount in CASES:
+            with self.subTest(weekend=weekend, amount=amount):
+                page.select_option("#try-weekend", weekend)
+                page.fill("#try-amount", amount)
+                as_of = weekend_as_of(DEMO_BOOK, weekend)
+                d = check_spend(DEMO_BOOK, DEMO_LIMITS, weekend, as_of, amount)
+                r = after_reopen(DEMO_BOOK, DEMO_LIMITS, weekend, amount, as_of_utc=as_of)
+                lender = view(DEMO_BOOK, DEMO_LIMITS, weekend, as_of)["spend"]["lender_would_allow_usd"]
+                request = page.inner_text("[data-testid=agent-request]")
+                said_lender = page.inner_text("[data-testid=lender-answer]")
+                said_desk = page.inner_text("[data-testid=decision]")
+                self.assertIn(money(d["amount_usd"]), request)
+                self.assertIn(("Yes, up to " if d["lender_would_allow"] else "No, at most ") + money(lender), said_lender)
+                if d["action"] == "CUT":
+                    self.assertIn(f"Cut to {money(d['allowed_usd'])}", said_desk)
+                elif d["action"] == "ALLOW":
+                    self.assertIn(f"Allowed {money(d['amount_usd'])}", said_desk)
+                else:
+                    self.assertIn("Refused", said_desk)
+                self.assertIn(r["without_desk"]["health"], said_desk)
+        page.close()
+        self.assertEqual(errors, [])
+
+    def test_bad_amount_is_flagged_not_decided(self):
+        page, errors = self.open(390, 660)
+        page.fill("#try-amount", "abc")
+        self.assertIn("at most two decimals", page.inner_text("#try-note"))
+        self.assertEqual(page.get_attribute("#try-amount", "aria-invalid"), "true")
+        page.close()
+        self.assertEqual(errors, [])
+
+    def test_eight_weekend_result_matches_the_saved_run(self):
+        saved = json.loads((ROOT / "demo" / "desk-weekends.json").read_text(encoding="utf-8"))
+        page, errors = self.open(1280, 720)
+        rows = page.eval_on_selector_all("#weekends-rows tr", "rs => rs.map(r => [...r.cells].map(c => c.innerText))")
+        self.assertEqual(len(rows), 8)
+        words = {"save": "Saved", "false_alarm": "False alarm", "quiet": "Floor held", "miss": "Missed"}
+        for row, w in zip(rows, saved["weekends"]):
+            self.assertEqual(row[3], w["after_reopen"]["without_desk"]["health"])
+            self.assertEqual(row[4], w["after_reopen"]["with_desk"]["health"])
+            self.assertEqual(row[5], words[w["outcome"]])
+        c = saved["counts"]
+        allowed = c["quiet"] + c["miss"]
+        summary = page.inner_text("#weekends-summary")
+        self.assertIn(f"allowed it on {allowed} weekends", summary)
+        self.assertIn(f"{c['save']} saves", summary)
+        page.close()
+        self.assertEqual(errors, [])
+
+    def test_phone_first_screen_and_no_sideways_scroll(self):
+        page, errors = self.open(390, 660)
+        for weekend, amount in (("2026-11-06", "40"), ("2026-11-13", "45")):
+            page.select_option("#try-weekend", weekend)
+            page.fill("#try-amount", amount)
+            box = page.evaluate("""() => {
+              const b = s => document.querySelector(s).getBoundingClientRect();
+              const wide = [...document.querySelectorAll('body *')]
+                .filter(e => e.offsetParent !== null && e.getBoundingClientRect().right > innerWidth + 0.5)
+                .map(e => e.tagName + '#' + e.id);
+              return {try_bottom: b('[data-testid=try]').bottom, desk_bottom: b('[data-testid=decision]').bottom,
+                      scroll: document.documentElement.scrollWidth, wide};
+            }""")
+            self.assertLessEqual(box["try_bottom"], 660)
+            self.assertLessEqual(box["desk_bottom"], 660, f"{weekend} {amount}")
+            self.assertLessEqual(box["scroll"], 390)
+            self.assertEqual(box["wide"], [])
+        page.close()
+        self.assertEqual(errors, [])
+
+
+if __name__ == "__main__":
+    unittest.main()

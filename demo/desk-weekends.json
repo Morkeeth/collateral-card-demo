@@ -3,6 +3,31 @@
   "network": "Base",
   "requested_usd": "40.00",
   "floor": "1.30",
+  "book": {
+    "positions": [
+      [
+        "NVDAc",
+        "2"
+      ],
+      [
+        "TSLAc",
+        "0.5"
+      ],
+      [
+        "AAPLc",
+        "0.5"
+      ]
+    ],
+    "debt_usd": "360.00",
+    "cash_usd": "10.00",
+    "spent_this_week_usd": "0"
+  },
+  "limits": {
+    "min_health": "1.30",
+    "max_stock_share": "0.50",
+    "weekly_spend_cap_usd": "50.00",
+    "collateral_factor": "0.70"
+  },
   "weekends": [
     {
       "weekend_friday": "2026-09-25",
@@ -29,7 +54,12 @@
           "spent_usd": "40.00"
         }
       },
-      "outcome": "quiet"
+      "outcome": "quiet",
+      "inputs": {
+        "lender_power_usd": "565.4324200",
+        "weekend_power_usd": "560.71072605100",
+        "reopen_power_usd": "564.71800"
+      }
     },
     {
       "weekend_friday": "2026-10-02",
@@ -56,7 +86,12 @@
           "spent_usd": "40.00"
         }
       },
-      "outcome": "quiet"
+      "outcome": "quiet",
+      "inputs": {
+        "lender_power_usd": "574.9690330580",
+        "weekend_power_usd": "573.40151174252240",
+        "reopen_power_usd": "576.18773963450"
+      }
     },
     {
       "weekend_friday": "2026-10-09",
@@ -83,7 +118,12 @@
           "spent_usd": "40.00"
         }
       },
-      "outcome": "quiet"
+      "outcome": "quiet",
+      "inputs": {
+        "lender_power_usd": "574.6526120440",
+        "weekend_power_usd": "572.04516526443720",
+        "reopen_power_usd": "574.8418408040"
+      }
     },
     {
       "weekend_friday": "2026-10-16",
@@ -110,7 +150,12 @@
           "spent_usd": "40.00"
         }
       },
-      "outcome": "quiet"
+      "outcome": "quiet",
+      "inputs": {
+        "lender_power_usd": "543.52557254100",
+        "weekend_power_usd": "547.588145637577100",
+        "reopen_power_usd": "547.57324206550"
+      }
     },
     {
       "weekend_friday": "2026-10-23",
@@ -137,7 +182,12 @@
           "spent_usd": "40.00"
         }
       },
-      "outcome": "quiet"
+      "outcome": "quiet",
+      "inputs": {
+        "lender_power_usd": "547.6473687580",
+        "weekend_power_usd": "543.89572638347520",
+        "reopen_power_usd": "548.47993824400"
+      }
     },
     {
       "weekend_friday": "2026-10-30",
@@ -164,7 +214,12 @@
           "spent_usd": "40.00"
         }
       },
-      "outcome": "quiet"
+      "outcome": "quiet",
+      "inputs": {
+        "lender_power_usd": "546.731292240",
+        "weekend_power_usd": "545.1631445532440",
+        "reopen_power_usd": "550.32580871800"
+      }
     },
     {
       "weekend_friday": "2026-11-06",
@@ -192,7 +247,12 @@
           "spent_usd": "26.31"
         }
       },
-      "outcome": "save"
+      "outcome": "save",
+      "inputs": {
+        "lender_power_usd": "508.9045465140",
+        "weekend_power_usd": "489.20660939104360",
+        "reopen_power_usd": "502.00056897200"
+      }
     },
     {
       "weekend_friday": "2026-11-13",
@@ -220,7 +280,12 @@
           "spent_usd": "26.98"
         }
       },
-      "outcome": "save"
+      "outcome": "save",
+      "inputs": {
+        "lender_power_usd": "485.2539098260",
+        "weekend_power_usd": "490.07476715841560",
+        "reopen_power_usd": "492.92772272450"
+      }
     }
   ],
   "counts": {

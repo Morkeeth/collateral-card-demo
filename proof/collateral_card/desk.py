@@ -223,6 +223,20 @@ def after_reopen(book, limits, weekend, amount_usd, as_of_utc="2026-11-09T00:05:
     }
 
 
+def weekend_powers(book, limits, weekend, as_of_utc):
+    """The three borrowing powers a spend decision reads, as exact decimal strings.
+
+    Every amount-dependent step of check_spend and after_reopen uses only these, the book
+    and the limits. The page's try-your-spend box (desk-rule.js) applies the same rule to them.
+    """
+    _, lender_power, weekend_power, _ = _price(book, limits, weekend, as_of_utc)
+    cf = _d(limits.collateral_factor, "collateral_factor")
+    rows = _rows(weekend)
+    reopen_power = sum(Decimal(rows[s]["reopen_usd"]) * _d(u, "units") for s, u in book.positions) * cf
+    return {"lender_power_usd": str(lender_power), "weekend_power_usd": str(weekend_power),
+            "reopen_power_usd": str(reopen_power)}
+
+
 def _outcome(decision, reopen):
     held_back = decision["action"] != "ALLOW"
     if held_back:
@@ -258,12 +272,18 @@ def all_weekends(book, limits, amount_usd):
             "decision": {k: decision[k] for k in ("action", "allowed_usd", "reason") if k in decision},
             "after_reopen": {"without_desk": reopen["without_desk"], "with_desk": reopen["with_desk"]},
             "outcome": outcome,
+            "inputs": weekend_powers(book, limits, weekend, as_of),
         })
     return {
         "mode": "historical replay",
         "network": "Base",
         "requested_usd": _usd(_d(amount_usd, "amount_usd")),
         "floor": limits.min_health,
+        "book": {"positions": [list(p) for p in book.positions], "debt_usd": book.debt_usd,
+                 "cash_usd": book.cash_usd, "spent_this_week_usd": book.spent_this_week_usd},
+        "limits": {"min_health": limits.min_health, "max_stock_share": limits.max_stock_share,
+                   "weekly_spend_cap_usd": limits.weekly_spend_cap_usd,
+                   "collateral_factor": limits.collateral_factor},
         "weekends": out,
         "counts": counts,
         "held_back_where_lender_also_said_no": lender_also_said_no,
