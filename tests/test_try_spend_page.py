@@ -16,6 +16,8 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from live_stub import stub_base_rpc  # noqa: E402
 sys.path.insert(0, str(ROOT / "proof"))
 from collateral_card.desk import DEMO_BOOK, DEMO_LIMITS, after_reopen, check_spend, view, weekend_as_of
 
@@ -65,6 +67,7 @@ class TryYourSpendPageTest(unittest.TestCase):
 
     def open(self, width, height):
         page = self.browser.new_page(viewport={"width": width, "height": height})
+        stub_base_rpc(page)
         errors = []
         page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
         page.on("pageerror", lambda e: errors.append(str(e)))

@@ -39,6 +39,7 @@
       </section>
       <nav class="judge-links" aria-label="Explore the demo">
         <a href="https://github.com/Morkeeth/collateral-card-demo#verify-offline">Offline check instructions</a>
+        <a href="#live-heading">This weekend, live</a>
         <a href="#weekends-heading">All eight weekends</a>
         <a href="#desk-heading">Open the desk</a>
         <a href="#paid-quote-heading">Open the paid quote</a>
@@ -49,6 +50,18 @@
       </nav>
     </header>
 
+
+    <section class="live" id="live" data-testid="live" data-state="loading" aria-labelledby="live-heading">
+      <h2 id="live-heading">This weekend, live</h2>
+      <p class="section-note" id="live-state" role="status">Reading today's Base prices…</p>
+      <div class="desk-table-wrap">
+        <table class="desk-table live-table" id="live-table" hidden>
+          <thead><tr><th scope="col">Stock</th><th scope="col">Base pool now</th><th scope="col">Lending price</th><th scope="col">Gap</th></tr></thead>
+          <tbody id="live-rows"></tbody>
+        </table>
+      </div>
+      <p class="quote-provenance"><span id="live-source"></span> Pool price now: the spot price of the same Base pools the replay uses, not an hourly close. Lending price: the Chainlink feed this replay uses as the lending price. Read only. The desk answer above still uses the saved weekends.</p>
+    </section>
 
     <section class="weekends" data-testid="weekends" aria-labelledby="weekends-heading">
       <h2 id="weekends-heading">The same spend on all eight saved weekends</h2>
@@ -368,5 +381,6 @@
   <script src="quote.js"></script>
   <script src="desk-rule.js"></script>
   <script src="desk.js"></script>
+  <script src="live.js"></script>
 </body>
 </html>

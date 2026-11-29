@@ -8,6 +8,7 @@ Needs Playwright with Chromium (`pip install playwright && playwright install ch
 Skips when either is missing. Serves this folder on a free loopback port.
 """
 import json
+import sys
 import socket
 import threading
 import unittest
@@ -16,6 +17,8 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from live_stub import stub_base_rpc  # noqa: E402
 
 try:
     from playwright.sync_api import sync_playwright
@@ -60,6 +63,7 @@ class FirstScreenTest(unittest.TestCase):
 
     def first_screen(self, width, height, receipt=None):
         page = self.browser.new_page(viewport={"width": width, "height": height})
+        stub_base_rpc(page)
         if receipt is not None:
             body = json.dumps(receipt)
             page.route("**/demo/desk.json", lambda route: route.fulfill(status=200, content_type="application/json", body=body))
