@@ -106,7 +106,7 @@ The agent asked for 17.05 USDC and paid 6.31. After the replayed reopen, paying 
 
 The [run receipt](demo/agent-sepolia.json) and [resume file](demo/agent-sepolia-state.json) are saved. The code is [agent.py](proof/collateral_card/agent.py) for the loop and [agent-run.js](agent-run.js) for the page section. The payment runner is experimental and not for use. The payment code was fixed after this run, so the code here did not make the 29 November receipt. On the saved prices, it gives the same decisions and amounts, and `tests/test_agent.py` checks this. New runs also add a run ID to each record's digest. The exact files that made the receipt are not proven.
 
-To test this page section from the repository root, run `python3 -B -m unittest tests.test_agent_page`. It needs Playwright with Chromium. The payment code tests named below are not judge steps.
+To test this page section from the repository root, run `python3 -B -m unittest tests.test_agent_page`. It needs Playwright with Chromium. Tests of the payment code, including `tests/test_agent.py` and the tests named in the fixes below, are not judge steps. Do not run them.
 
 ### What changed after the 29 November run
 
