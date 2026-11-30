@@ -11,7 +11,8 @@ as run_public.py, the other three are stand-in sellers that sell work by the dol
 
 Prices are the recorded 6 November weekend (decided Monday 9 November 00:05 UTC). The loan is
 simulated: the wallet's test USDC stands in for cash plus borrowed USDC. Every write first
-checks that the chain is Base Sepolia (84532). The key is read from a local file and never printed.
+checks that the chain is Base Sepolia (84532). `cast` opens the encrypted keystore itself (see run_public.py), so
+the private key is never a command-line argument.
 """
 import argparse
 import json
@@ -335,6 +336,7 @@ def main():
         parser.error("--public needs --state PATH, outside the repository. Use the same path to resume a run.")
     check_new_receipt(args.out)
     desk, seller = Key(KEY_FILE), Key(SELLER_FILE)
+    desk.options()  # stop now, not part way through a run
     if args.public:
         result = run(PUBLIC_RPC, desk, seller, args.state, True, args.pace)
     else:
@@ -342,8 +344,6 @@ def main():
         with rehearsal_fork(desk) as rpc:
             result = run(rpc, desk, seller, state, False, args.pace)
     text = json.dumps(result, indent=2) + "\n"
-    for key in (desk, seller):
-        assert key._secret.removeprefix("0x") not in text
     write_receipt(args.out, text)
     print(f"{'PASS' if result['new_transactions'] else 'NOTHING SENT'} · {result['mode']}. "
           f"New: {result['new_transactions']}, reused: {result['reused_transactions']}. Receipt: {args.out}")

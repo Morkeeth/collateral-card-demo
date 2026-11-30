@@ -19,7 +19,8 @@ NEW, REUSED = "new in this run", "reused from an earlier run"
 
 
 def fake_key(path):
-    return SimpleNamespace(address=DESK if "seller" not in str(path) else SELLER, _secret="not-a-key")
+    return SimpleNamespace(address=DESK if "seller" not in str(path) else SELLER,
+                           options=lambda: [])
 
 
 class ReceiptTest(unittest.TestCase):

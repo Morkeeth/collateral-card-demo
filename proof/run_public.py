@@ -8,7 +8,10 @@ Three transactions, all from one testnet-only desk wallet:
 2. pay for the weekend price check over x402 with Circle test USDC (EIP-3009 authorization)
 3. record the desk's decision for the story spend in StockDeskLog
 
-The desk wallet key is read from a local file (BASE_DESK_KEY_FILE). It is never printed or written.
+The desk wallet file (BASE_DESK_KEY_FILE) is JSON with the wallet's "address", and full paths to its
+encrypted Foundry "keystore" and its "password_file". Only their owner may be able to read those two
+files. `cast` opens the keystore itself, so the private key is never an argument. The seller file
+(BASE_DESK_SELLER_FILE) needs only "address".
 Every write first checks that the chain is Base Sepolia (84532). Base mainnet is refused.
 """
 import argparse
@@ -45,34 +48,42 @@ ACTIONS = {"ALLOW": 1, "CUT": 2, "REFUSE": 3}
 MIN_GAS_WEI = 10**14  # 0.0001 ETH; three transactions use far less at Base Sepolia gas prices
 
 
+HIDDEN = "details hidden, because they could include a key or signature"
+
+
 class Key:
-    """Holds a private key without ever exposing it in repr, logs or errors."""
+    """A wallet address and the paths `cast` needs to sign for it. It never holds the private key."""
 
     def __init__(self, path):
         data = json.loads(Path(path).read_text())
         data = data[0] if isinstance(data, list) else data
-        self._secret = data["private_key"]
         self.address = data["address"]
+        self._files = (data.get("keystore"), data.get("password_file"))
+
+    def options(self):
+        """The `cast` options for signing. Stops if the files are missing or others can read them."""
+        for name, path in zip(("keystore", "password_file"), self._files):
+            if not path or not Path(path).is_file():
+                raise SystemExit(f"The desk wallet file needs the full path to its {name}. A raw private key is not "
+                                 "used, because it would be visible as a command-line argument.")
+            if Path(path).stat().st_mode & 0o077:
+                raise SystemExit(f"Other users may be able to open the {name}. Run chmod 600 on it first.")
+        return ["--keystore", str(self._files[0]), "--password-file", str(self._files[1])]
 
     def __repr__(self):
         return f"Key({self.address})"
-
-
-def _scrub(text, keys):
-    for key in keys:
-        text = text.replace(key._secret, "<key>").replace(key._secret.removeprefix("0x"), "<key>")
-    return text
 
 
 def cast(args, key=None, check=True):
     cmd = ["cast", *args]
     if key is not None:
         at = 3 if args[0] == "wallet" else 2  # options go before positionals such as --create CODE
-        cmd[at:at] = ["--private-key", key._secret]
+        cmd[at:at] = key.options()
     proc = subprocess.run(cmd, capture_output=True, text=True)
     if check and proc.returncode != 0:
-        keys = [key] if key else []
-        raise RuntimeError(_scrub(f"cast {args[0]} failed: {proc.stderr.strip() or proc.stdout.strip()}", keys))
+        # When a key is used, cast's own text could hold the key or a signature, so it is never shown.
+        why = HIDDEN if key else proc.stderr.strip() or proc.stdout.strip()
+        raise RuntimeError(f"cast {args[0]} failed: {why}")
     return proc
 
 
@@ -86,7 +97,7 @@ def send(rpc, key, to, sig, *args):
     require_sepolia(rpc)
     proc = cast(["send", to, sig, *args, "--rpc-url", rpc, "--json"], key=key, check=False)
     if proc.returncode != 0:
-        return {"status": "0x0", "error": _scrub((proc.stderr or proc.stdout).strip(), [key])}
+        return {"status": "0x0", "error": HIDDEN}
     return json.loads(proc.stdout)
 
 
@@ -414,12 +425,11 @@ def main():
         parser.error("--public needs --state PATH, outside the repository. Use the same path to resume a run.")
     check_new_receipt(args.out)
     desk, seller = Key(KEY_FILE), Key(SELLER_FILE)
+    desk.options()  # stop now, not part way through a run
     ctx = rehearsal_fork(desk, seller) if args.rehearse else nullcontext(PUBLIC_RPC)
     with ctx as rpc:
         result = run(rpc, desk, seller, args.state, args.public)
     text = json.dumps(result, indent=2) + "\n"
-    for key in (desk, seller):
-        assert key._secret.removeprefix("0x") not in text
     write_receipt(args.out, text)
     print(f"PASS · {result['mode']}: log {result['spend_record_contract']}, "
           f"{len(result['transactions'])} transactions, decision {result['decision']['action']}.")
