@@ -1,7 +1,7 @@
 """Run the Stock Desk agent on Base Sepolia (testnet only). The Loom centrepiece.
 
     python3 -B proof/run_agent.py --rehearse --out /tmp/agent-rehearsal.json    # local fork of Base Sepolia
-    python3 -B proof/run_agent.py --public --out demo/agent-sepolia.json --pace 1.5
+    python3 -B proof/run_agent.py --public --state ~/stock-desk-run.json --out /tmp/agent-run.json --pace 1.5
 
 The agent has four paid x402 calls to make. Before each one it asks the desk. It pays only the
 amount the desk allows, in Circle test USDC, and records every decision in the StockDeskLog
@@ -27,6 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from collateral_card import agent, x402  # noqa: E402
 from collateral_card.demo import X402_AMOUNT, _free_port, _header, _http_get, _rpc  # noqa: E402
 from collateral_card.desk import DEMO_LIMITS, weekend_powers  # noqa: E402
+from progress import LOCK_DIR, open_progress, wallet_lock  # noqa: E402
 from run_public import (ACTIONS, CHAIN_ID, KEY_FILE, PUBLIC_RPC, SELLER_FILE, USDC, Key, block_time,  # noqa: E402
                         call, cast, deploy, eth_balance, quote_server, require_sepolia, send, sign_payment,
                         uint, wait_receipt)
@@ -176,11 +177,6 @@ def run(rpc, desk, seller, state_path, public, pace=0.0, say=print):
         say(text)
         time.sleep(pace)
 
-    usdc = lambda a: uint(rpc, USDC, "balanceOf(address)(uint256)", a)  # noqa: E731
-    need = sum(agent.to_raw(c.usd) for c in agent.PLAN)
-    state = json.loads(state_path.read_text()) if state_path.exists() else {}
-    if not state.get("calls") and usdc(desk.address) < need:
-        raise SystemExit(f"Desk wallet holds under {need / agent.USDC_UNIT} test USDC. Stopping.")
     if eth_balance(rpc, desk.address) < 10**14:
         raise SystemExit("Desk wallet has under 0.0001 test ETH for gas. Stopping.")
     log = DEPLOYED_LOG
@@ -191,10 +187,20 @@ def run(rpc, desk, seller, state_path, public, pace=0.0, say=print):
     if call(rpc, log, "desk()(address)").lower() != desk.address.lower():
         raise RuntimeError("StockDeskLog does not name the desk wallet as its writer.")
 
-    def save():
-        state_path.write_text(json.dumps(state, indent=2) + "\n")
+    setup = {"runner": "agent", "public": public, "chain_id": CHAIN_ID, "spend_record_contract": log.lower(),
+             "desk_wallet": desk.address.lower(), "seller": seller.address.lower(), "test_usdc": USDC.lower(),
+             "weekend": agent.RUN_WEEKEND, "as_of": agent.RUN_AS_OF, "calls": [c.__dict__ for c in agent.PLAN]}
+    lock = wallet_lock(LOCK_DIR, CHAIN_ID, desk.address) if public else None
+    with open_progress(state_path, setup, lock) as (progress, save):
+        return run_calls(rpc, desk, seller, log, progress, save, public, line)
 
-    calls = state.setdefault("calls", {})
+
+def run_calls(rpc, desk, seller, log, progress, save, public, line):
+    calls = progress["calls"]
+    usdc = lambda a: uint(rpc, USDC, "balanceOf(address)(uint256)", a)  # noqa: E731
+    need = sum(agent.to_raw(c.usd) for c in agent.PLAN)
+    if not calls and usdc(desk.address) < need:
+        raise SystemExit(f"Desk wallet holds under {need / agent.USDC_UNIT} test USDC. Stopping.")
     usdc0 = usdc(desk.address)
     terms = x402.requirements(seller.address, X402_AMOUNT, network=NETWORK, asset=USDC, token_name="USDC")
     quote, jobs = quote_server(rpc, desk, terms), job_server(rpc, desk, seller)
@@ -258,13 +264,14 @@ def main():
     mode.add_argument("--rehearse", action="store_true")
     mode.add_argument("--public", action="store_true")
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--state", type=Path, help="resume file (default: demo/agent-sepolia-state.json when public)")
+    parser.add_argument("--state", type=Path, help="progress file outside the repository (required with --public)")
     parser.add_argument("--pace", type=float, default=0.0, help="seconds between printed lines, for a recording")
     args = parser.parse_args()
+    if args.public and not args.state:
+        parser.error("--public needs --state PATH, outside the repository. Use the same path to resume a run.")
     desk, seller = Key(KEY_FILE), Key(SELLER_FILE)
     if args.public:
-        state = args.state or ROOT / "demo/agent-sepolia-state.json"
-        result = run(PUBLIC_RPC, desk, seller, state, True, args.pace)
+        result = run(PUBLIC_RPC, desk, seller, args.state, True, args.pace)
     else:
         state = args.state or Path(f"/tmp/agent-rehearsal-state-{int(time.time())}.json")
         with rehearsal_fork(desk) as rpc:

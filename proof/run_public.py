@@ -1,10 +1,10 @@
 """Run the Stock Desk's public transactions on Base Sepolia (testnet only).
 
     python3 -B proof/run_public.py --rehearse --out /tmp/desk-rehearsal.json   # local fork of Base Sepolia
-    python3 -B proof/run_public.py --public   --out demo/public-sepolia.json    # public Base Sepolia
+    python3 -B proof/run_public.py --public --state ~/stock-desk-check.json --out /tmp/public-run.json
 
 Three transactions, all from one testnet-only desk wallet:
-1. deploy StockDeskLog, the desk's public spend record (once; the address is kept in --state)
+1. deploy StockDeskLog, the desk's public spend record (the address is kept in --state)
 2. pay for the weekend price check over x402 with Circle test USDC (EIP-3009 authorization)
 3. record the desk's decision for the story spend in StockDeskLog
 
@@ -28,6 +28,7 @@ from collateral_card import agent, x402  # noqa: E402
 from collateral_card.demo import X402_AMOUNT, _free_port, _header, _http_get, _rpc  # noqa: E402
 from collateral_card.desk import DEMO_BOOK, DEMO_LIMITS, check_spend  # noqa: E402
 from collateral_card.paid_quote import DEMO_REQUEST, weekend_quote  # noqa: E402
+from progress import LOCK_DIR, open_progress, wallet_lock  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 PUBLIC_RPC = "https://sepolia.base.org"
@@ -247,6 +248,18 @@ def rehearsal_fork(desk, seller):
 
 
 def run(rpc, desk, seller, state_path, public):
+    if not public:
+        return run_steps(rpc, desk, seller, {}, lambda: None, False, state_path)
+    setup = {"runner": "price check", "chain_id": CHAIN_ID, "spend_record_code": ARTIFACT["bytecode"],
+             "desk_wallet": desk.address.lower(), "seller": seller.address.lower(), "test_usdc": USDC.lower(),
+             "weekend": WEEKEND, "as_of": AS_OF, "spend": STORY_SPEND}
+    with open_progress(state_path, setup, wallet_lock(LOCK_DIR, CHAIN_ID, desk.address)) as (progress, save):
+        return run_steps(rpc, desk, seller, progress["calls"], save, True, state_path)
+
+
+def run_steps(rpc, desk, seller, state, save, public, state_path):
+    if state.get("payment"):
+        raise SystemExit(f"Already paid in {state['payment']['tx']}; see {state_path}. Not paying twice.")
     eth_before = eth_balance(rpc, desk.address)
     usdc = lambda a, block=None: uint(rpc, USDC, "balanceOf(address)(uint256)", a, block=block)  # noqa: E731
     if eth_before < MIN_GAS_WEI:
@@ -256,7 +269,6 @@ def run(rpc, desk, seller, state_path, public):
     txs = {}
 
     # 1. The public spend record, deployed once.
-    state = json.loads(state_path.read_text()) if public and state_path.exists() else {}
     state.setdefault("StockDeskLog", None)
     log = state.get("StockDeskLog")
     if log and _rpc(rpc, "eth_getCode", [log, "latest"]) not in ("0x", None):
@@ -266,14 +278,12 @@ def run(rpc, desk, seller, state_path, public):
         log, txs["deploy"] = receipt["contractAddress"], receipt["transactionHash"]
         if public:
             state.update({"StockDeskLog": log, "deploy_tx": txs["deploy"]})
-            state_path.write_text(json.dumps(state, indent=2) + "\n")
+            save()
     if call(rpc, log, "desk()(address)").lower() != desk.address.lower():
         raise RuntimeError("StockDeskLog does not name the desk wallet as its writer.")
 
     # 2. The paid price check: 402 challenge, signed test USDC authorization, settlement, repeat refused.
     #    Balances are read at pinned blocks, because the public RPC is load balanced and can lag.
-    if state.get("payment"):
-        raise SystemExit(f"Already paid in {state['payment']['tx']}; see {state_path}. Not paying twice.")
     terms = x402.requirements(seller.address, X402_AMOUNT, network=f"eip155:{CHAIN_ID}", asset=USDC,
                               token_name="USDC")
     server = quote_server(rpc, desk, terms)
@@ -292,7 +302,7 @@ def run(rpc, desk, seller, state_path, public):
         txs["payment"] = settled["transaction"]
         if public:
             state["payment"] = {"tx": txs["payment"], "quote": json.loads(quote_body)}
-            state_path.write_text(json.dumps(state, indent=2) + "\n")
+            save()
         pay_block = int(wait_receipt(rpc, txs["payment"])["blockNumber"], 16)
         buyer1, seller1 = usdc(desk.address, pay_block), usdc(seller.address, pay_block)
         retry, _, retry_headers = _http_get(url, headers)
@@ -320,7 +330,7 @@ def run(rpc, desk, seller, state_path, public):
     txs["record"] = receipt["transactionHash"]
     if public:
         state["record_tx"] = txs["record"]
-        state_path.write_text(json.dumps(state, indent=2) + "\n")
+        save()
     rec_block = int(receipt["blockNumber"], 16)
     count1 = uint(rpc, log, "count()(uint256)", block=rec_block)
     event = receipt.get("logs", [])
@@ -378,8 +388,10 @@ def main():
     mode.add_argument("--rehearse", action="store_true")
     mode.add_argument("--public", action="store_true")
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--state", type=Path, default=ROOT / "demo/public-sepolia-state.json")
+    parser.add_argument("--state", type=Path, help="progress file outside the repository (required with --public)")
     args = parser.parse_args()
+    if args.public and not args.state:
+        parser.error("--public needs --state PATH, outside the repository. Use the same path to resume a run.")
     desk, seller = Key(KEY_FILE), Key(SELLER_FILE)
     ctx = rehearsal_fork(desk, seller) if args.rehearse else nullcontext(PUBLIC_RPC)
     with ctx as rpc:
