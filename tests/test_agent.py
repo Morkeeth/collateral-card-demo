@@ -27,17 +27,19 @@ class Seller:
     def __init__(self, greedy=False):
         self.greedy, self.paid, self.challenges = greedy, [], []
 
-    def pay(self, call, usd):
+    def pay(self, call, usd, begin):
         price = call.usd if self.greedy else usd
         required = x402.payment_required(
             x402.requirements(SELLER, agent.to_raw(price), network=NETWORK, asset=USDC, token_name="USDC"), "loopback")
         self.challenges.append(required)
         amount = agent.check_challenge(required, agent.to_raw(usd), USDC, NETWORK, SELLER)
+        begin({"amount": amount})
         self.paid.append((call.id, amount))
         return {"tx": f"0x{len(self.paid):064x}", "paid_raw": amount}
 
 
-def record(call, decision, payment, receipt):
+def record(call, decision, payment, receipt, begin):
+    begin({"digest": receipt})
     return {"tx": "0x" + receipt[2:]}
 
 
@@ -78,7 +80,9 @@ class AgentLoopTest(unittest.TestCase):
         state, seller = {}, Seller()
         agent.run(agent.PLAN, seller.pay, record, state=state)
         again = Seller()
-        steps, _ = agent.run(agent.PLAN, again.pay, record, state=state)
+        def found(*args):  # a payment or record the chain confirms
+            return {"tx": args[-1], "paid_raw": agent.to_raw(args[1])} if len(args) == 4 else {"tx": args[-1]}
+        steps, _ = agent.run(agent.PLAN, again.pay, None, found, found, state=state)
         self.assertEqual(again.paid, [])
         self.assertEqual(len(steps), 4)
 

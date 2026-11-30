@@ -8,6 +8,7 @@ import contextlib
 import json
 import os
 import secrets
+import socketserver
 import threading
 from types import SimpleNamespace
 from unittest import mock
@@ -35,10 +36,13 @@ class Chain:
         self.payments, self.records, self.sent, self.signed = [], [], 0, []
         self.usdc, self.points, self.stop_at = 100_000_000, 0, None
         self.chain_id, self.skip_settlement = run_agent.CHAIN_ID, False
+        self.stop_when, self.signatures, self.deploys = lambda point: False, [], 0
+        self.lag, self.short, self.held, self.claim = 0, 0, [], None
 
     def at(self, point):
         self.points += 1
-        if self.points == self.stop_at:
+        if self.points == self.stop_at or self.stop_when(point):
+            self.stop_when = lambda point: False
             if threading.current_thread() is threading.main_thread():
                 raise Crash(point)
             raise RuntimeError(f"fake crash in the seller at {point}")  # the buyer sees a lost response
@@ -63,7 +67,7 @@ class Chain:
         if method == "eth_getBalance":
             return hex(10**18)
         if method == "eth_blockNumber":
-            return hex(self.block)
+            return hex(self.block - self.lag)
         if method == "eth_getBlockByNumber":
             return {"timestamp": hex(1_800_000_000 + self.block)}
         if method == "eth_getTransactionReceipt":
@@ -85,7 +89,8 @@ class Chain:
     def _cast(self, args):
         if args[0] == "wallet":
             self.signed.append(json.loads(args[-1])["message"])
-            return "0x" + secrets.token_hex(64) + "1b"
+            self.signatures.append("0x" + secrets.token_hex(64) + "1b")
+            return self.signatures[-1]
         if args[0] == "call":
             if args[2].startswith("desk()"):
                 return DESK
@@ -101,9 +106,14 @@ class Chain:
             action, asked, allowed, tx, reason = json.loads(bytes.fromhex(args[-1][2:]))
             return f'{action}\n{asked}\n{allowed}\n{tx}\n"{reason}"\n'
         if args[0] == "send" and "--create" in args:
+            self.deploys += 1
             return json.dumps(self._mine([]))
         if args[0] == "send" and args[2].startswith("transferWithAuthorization"):
             frm, to, value, _, _, nonce = args[3:9]
+            if self.claim:  # a seller that names someone else's payment instead of settling
+                return json.dumps(self.receipts[self.claim])
+            if self.skip_settlement:
+                self.held.append(args)
             if nonce in self.used or self.skip_settlement:
                 return json.dumps({"status": "0x0"})
             self.used[nonce] = True
@@ -111,7 +121,7 @@ class Chain:
             self.payments.append(int(value))
             return json.dumps(self._mine([
                 {"address": run_agent.USDC, "topics": [NONCE_USED_EVENT, word(frm), nonce], "data": "0x"},
-                {"address": run_agent.USDC, "topics": [TRANSFER, word(frm), word(to)], "data": word(int(value))}]))
+                {"address": run_agent.USDC, "topics": [TRANSFER, word(frm), word(to)], "data": word(int(value) - self.short)}]))
         if args[0] == "send" and args[2].startswith("record"):
             digest, action, asked, allowed, tx, reason = args[3:9]
             self.records.append(reason + allowed)
@@ -123,7 +133,7 @@ class Chain:
     @contextlib.contextmanager
     def patched(self, tmp):
         """Point both runners at this chain. Also count every file replace or write as a step."""
-        replace = os.replace
+        replace, serve = os.replace, socketserver.BaseServer.serve_forever
 
         def stepped(src, dst, **more):
             self.at("before replace")
@@ -137,6 +147,7 @@ class Chain:
                         stack.enter_context(mock.patch.object(module, name, fake))
                 stack.enter_context(mock.patch.object(module, "LOCK_DIR", tmp / "locks", create=True))
             stack.enter_context(mock.patch("os.replace", stepped))
+            stack.enter_context(mock.patch("socketserver.BaseServer.serve_forever", lambda s: serve(s, 0.005)))
             stack.enter_context(mock.patch("socketserver.BaseServer.handle_error", lambda *a: None))
             yield self
 

@@ -41,6 +41,10 @@ class OverPayment(Exception):
     """The payment terms or amount are not exactly what the desk allowed."""
 
 
+class Unresolved(Exception):
+    """The agent cannot prove what an earlier step did. It stops and sends nothing more."""
+
+
 def to_raw(usd):
     return int(_d(usd, "usd") * USDC_UNIT)
 
@@ -72,17 +76,31 @@ def after_spend(book, paid_usd):
                    spent_this_week_usd=_usd(_d(book.spent_this_week_usd, "spent") + paid))
 
 
-def digest(call, decision, payment_tx, book):
-    preimage = json.dumps({"call": call.__dict__, "decision": decision, "payment_tx": payment_tx,
-                           "book_before": {"debt_usd": book.debt_usd, "cash_usd": book.cash_usd,
-                                           "spent_this_week_usd": book.spent_this_week_usd}}, sort_keys=True)
+def digest(call, decision, payment_tx, book, run_id=None):
+    """`run_id` makes each run's digest its own. A refused call would otherwise match an older run's record."""
+    content = {"call": call.__dict__, "decision": decision, "payment_tx": payment_tx,
+               "book_before": {"debt_usd": book.debt_usd, "cash_usd": book.cash_usd,
+                               "spent_this_week_usd": book.spent_this_week_usd}}
+    if run_id:
+        content["run_id"] = run_id
+    preimage = json.dumps(content, sort_keys=True)
     return "0x" + hashlib.sha3_256(preimage.encode()).hexdigest(), preimage
 
 
-def run(plan, pay, record, *, book=RUN_BOOK, limits=None, weekend=RUN_WEEKEND, as_of=RUN_AS_OF,
+def _begin(done, name, save):
+    """Returns the function that saves what is about to be sent. It must be called before signing or sending."""
+    def begin(intent):
+        done[name] = intent
+        save()
+    return begin
+
+
+def run(plan, pay, record, find_payment=None, find_record=None, *, run_id=None, book=RUN_BOOK, limits=None, weekend=RUN_WEEKEND, as_of=RUN_AS_OF,
         say=lambda line: None, state=None, save=lambda: None):
-    """Run the plan. `pay(call, usd)` returns {"tx", "paid_raw", ...}; `record(...)` returns {"tx", ...}.
-    `state` (a dict, persisted by the caller) lets a rerun resume without paying twice."""
+    """Run the plan. `pay(call, usd, begin)` returns {"tx", "paid_raw", ...}; `record(..., begin)` returns {"tx", ...}.
+    Each calls `begin(intent)` before it signs or sends, which saves the intent in `state`. Once an intent is
+    saved, a rerun never pays or records that step again. It calls `find_payment` or `find_record`, which
+    proves what happened on chain or raises Unresolved. `save` must write `state` to disk before it returns."""
     from .desk import DEMO_LIMITS
     limits = limits or DEMO_LIMITS
     state = state if state is not None else {}
@@ -99,24 +117,38 @@ def run(plan, pay, record, *, book=RUN_BOOK, limits=None, weekend=RUN_WEEKEND, a
         word = {"ALLOW": f"ALLOW ${allowed}", "CUT": f"CUT to ${allowed}", "REFUSE": "REFUSE"}[decision["action"]]
         say(f"      Friday's lending price says {lender}. The desk says {word}. {decision['reason']}")
         payment = done.get("payment")
-        if allowed is not None and payment is None:
-            payment = pay(call, allowed)
-            if payment["paid_raw"] != to_raw(allowed):
-                raise OverPayment(f"Paid {payment['paid_raw']} raw for {call.id}, the desk allowed {to_raw(allowed)}.")
+        recorded = "record" in done or "record_intent" in done
+        if "payment_intent" in done and allowed is not None:
+            found = find_payment(call, allowed, done["payment_intent"], payment and payment["tx"])
+            payment = payment or found
+        elif payment or "payment_intent" in done or (recorded and allowed is not None):
+            raise Unresolved(f"The saved steps for {call.id} do not fit together. Stopping.")
+        elif allowed is not None:
+            payment = pay(call, allowed, _begin(done, "payment_intent", save))
+        if payment and payment["paid_raw"] != to_raw(allowed):
+            raise OverPayment(f"Paid {payment['paid_raw']} raw for {call.id}, the desk allowed {to_raw(allowed)}. Stopping.")
+        if payment and "payment" not in done:
             done["payment"] = payment
             save()
         if payment:
             say(f"      Paid {allowed} test USDC: {payment['tx']}")
         else:
             say("      Paid nothing.")
-        receipt, preimage = digest(call, decision, payment["tx"] if payment else None, book)
-        if not done.get("record"):
-            done["record"] = record(call, decision, payment, receipt)
-            done["record"]["digest"], done["record"]["preimage"] = receipt, preimage
+        receipt, preimage = digest(call, decision, payment["tx"] if payment else None, book, run_id)
+        saved = done.get("record")
+        if "record_intent" in done:
+            found = find_record(call, decision, payment, receipt, done["record_intent"], saved and saved["tx"])
+        elif saved:
+            raise Unresolved(f"The saved steps for {call.id} do not fit together. Stopping.")
+        else:
+            found = record(call, decision, payment, receipt, _begin(done, "record_intent", save))
+        if not saved:
+            done["record"] = {**found, "digest": receipt, "preimage": preimage}
             save()
         say(f"      Recorded the decision on chain: {done['record']['tx']}")
         steps.append({"call": call.__dict__, "book_before": book.__dict__ | {"positions": [list(p) for p in book.positions]},
-                      "decision": decision, "paid_usd": allowed or "0.00", **done})
+                      "decision": decision, "paid_usd": allowed or "0.00",
+                      **({"payment": payment} if payment else {}), "record": done["record"]})
         if allowed is not None:
             book = after_spend(book, allowed)
     return steps, book

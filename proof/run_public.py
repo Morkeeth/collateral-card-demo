@@ -147,13 +147,18 @@ def block_time(rpc):
     return int(_rpc(rpc, "eth_getBlockByNumber", ["latest", False])["timestamp"], 16)
 
 
-def sign_payment(rpc, key, required):
+def new_payment(rpc, key, required):
+    """The unsigned payment. Save it before signing: the token accepts each nonce only once."""
     accepted = required["accepts"][0]
     now = block_time(rpc)
     nonce = "0x" + os.urandom(32).hex()
     valid_after, valid_before = now - 10, now + int(accepted["maxTimeoutSeconds"])
-    message = {"from": key.address, "to": accepted["payTo"], "value": accepted["amount"],
-               "validAfter": str(valid_after), "validBefore": str(valid_before), "nonce": nonce}
+    return {"from": key.address, "to": accepted["payTo"], "value": accepted["amount"],
+            "validAfter": str(valid_after), "validBefore": str(valid_before), "nonce": nonce}
+
+
+def sign_payment(key, required, message):
+    accepted = required["accepts"][0]
     typed = {
         "types": {
             "EIP712Domain": [{"name": n, "type": t} for n, t in (
@@ -258,6 +263,13 @@ def run(rpc, desk, seller, state_path, public):
 
 
 def run_steps(rpc, desk, seller, state, save, public, state_path):
+    def begin(step, **details):  # saved before anything is sent, removed only when the result is saved
+        state["sending"] = {"step": step, **details}
+        save()
+
+    if state.get("sending"):
+        raise SystemExit(f"An earlier run may have sent its {state['sending']['step']}. The result is unknown. "
+                         f"Check it on chain; see {state_path}. Stopping, and not sending it again.")
     if state.get("payment"):
         raise SystemExit(f"Already paid in {state['payment']['tx']}; see {state_path}. Not paying twice.")
     eth_before = eth_balance(rpc, desk.address)
@@ -274,10 +286,12 @@ def run_steps(rpc, desk, seller, state, save, public, state_path):
     if log and _rpc(rpc, "eth_getCode", [log, "latest"]) not in ("0x", None):
         txs["deploy"] = state.get("deploy_tx")
     else:
+        begin("contract deployment")
         receipt = deploy(rpc, desk)
         log, txs["deploy"] = receipt["contractAddress"], receipt["transactionHash"]
         if public:
             state.update({"StockDeskLog": log, "deploy_tx": txs["deploy"]})
+            del state["sending"]
             save()
     if call(rpc, log, "desk()(address)").lower() != desk.address.lower():
         raise RuntimeError("StockDeskLog does not name the desk wallet as its writer.")
@@ -294,7 +308,9 @@ def run_steps(rpc, desk, seller, state, save, public, state_path):
         challenge, _, challenge_headers = _http_get(url)
         required = x402.decode_header(_header(challenge_headers, x402.HEADER_REQUIRED))
         agent.check_challenge(required, X402_AMOUNT, USDC, f"eip155:{CHAIN_ID}", seller.address)  # before signing
-        headers = {x402.HEADER_SIGNATURE: x402.encode_header(sign_payment(rpc, desk, required))}
+        message = new_payment(rpc, desk, required)
+        begin("payment", unsigned=message)
+        headers = {x402.HEADER_SIGNATURE: x402.encode_header(sign_payment(desk, required, message))}
         paid, quote_body, paid_headers = _http_get(url, headers)
         settled = x402.decode_header(_header(paid_headers, x402.HEADER_RESPONSE))
         if paid != 200 or not settled.get("success"):
@@ -302,6 +318,7 @@ def run_steps(rpc, desk, seller, state, save, public, state_path):
         txs["payment"] = settled["transaction"]
         if public:
             state["payment"] = {"tx": txs["payment"], "quote": json.loads(quote_body)}
+            del state["sending"]
             save()
         pay_block = int(wait_receipt(rpc, txs["payment"])["blockNumber"], 16)
         buyer1, seller1 = usdc(desk.address, pay_block), usdc(seller.address, pay_block)

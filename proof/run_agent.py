@@ -28,8 +28,9 @@ from collateral_card import agent, x402  # noqa: E402
 from collateral_card.demo import X402_AMOUNT, _free_port, _header, _http_get, _rpc  # noqa: E402
 from collateral_card.desk import DEMO_LIMITS, weekend_powers  # noqa: E402
 from progress import LOCK_DIR, open_progress, wallet_lock  # noqa: E402
-from run_public import (ACTIONS, CHAIN_ID, KEY_FILE, PUBLIC_RPC, SELLER_FILE, USDC, Key, block_time,  # noqa: E402
-                        call, cast, deploy, eth_balance, quote_server, require_sepolia, send, sign_payment,
+from run_public import (ACTIONS, CHAIN_ID, KEY_FILE, PUBLIC_RPC, SELLER_FILE, USDC, Key, block_number,  # noqa: E402
+                        block_time, call, cast, deploy, eth_balance, new_payment, quote_server,
+                        require_sepolia, send, sign_payment,
                         uint, wait_receipt)
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -38,6 +39,9 @@ NETWORK = f"eip155:{CHAIN_ID}"
 DEPLOYED_LOG = json.loads((ROOT / "demo/public-sepolia-state.json").read_text())["StockDeskLog"]
 TRANSFER_TOPIC = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef"
 ZERO32 = "0x" + "00" * 32
+NONCE_USED_EVENT = "0x98de503528ee59b575ef0c0a2576a82497bfc029a5685b209e9ec333479b10a5"  # AuthorizationUsed
+RECORD_EVENT = "0x819678777f6a253e8af159d5ebe8f1fe513bb25d489d30d89c4ca9f55027ad25"  # SpendDecision
+LOG_BLOCKS = 2000  # blocks per event search; the public RPC limits the range
 
 
 def job_server(rpc, relayer, seller):
@@ -100,21 +104,45 @@ def job_server(rpc, relayer, seller):
     return server
 
 
-def transferred(rpc, tx, frm, to):
-    """Test USDC moved from `frm` to `to` in this transaction, read from its receipt logs."""
-    receipt = wait_receipt(rpc, tx)
-    if int(receipt["status"], 16) != 1:
-        raise RuntimeError(f"Payment {tx} reverted.")
-    total = 0
-    for log in receipt["logs"]:
-        if (log["address"].lower() == USDC.lower() and log["topics"][0] == TRANSFER_TOPIC
-                and int(log["topics"][1], 16) == int(frm, 16) and int(log["topics"][2], 16) == int(to, 16)):
-            total += int(log["data"], 16)
-    return total, int(receipt["blockNumber"], 16)
+def find_logs(rpc, address, topics, from_block):
+    """Matching events since `from_block`, in small block ranges. Any read error stops the run."""
+    found = []
+    for start in range(from_block, block_number(rpc) + 1, LOG_BLOCKS):
+        found += _rpc(rpc, "eth_getLogs", [{"address": address, "topics": topics, "fromBlock": hex(start),
+                                            "toBlock": hex(start + LOG_BLOCKS - 1)}])
+    return found
+
+
+def find_receipt(rpc, what, tx, address, topics, from_block):
+    """The receipt for a saved transaction, or for the only transaction that has the expected event."""
+    if not tx:
+        txs = [e["transactionHash"] for e in find_logs(rpc, address, topics, from_block)]
+        if len(txs) != 1:
+            raise agent.Unresolved(f"The {what} was started, but {len(txs)} matching transactions were found, not 1. It may "
+                                   "not have been sent, or it may still arrive. Stopping, and not sending it again. "
+                                   "Run again with the same --state to check.")
+        tx = txs[0]
+    receipt = _rpc(rpc, "eth_getTransactionReceipt", [tx])
+    if not receipt:
+        raise agent.Unresolved(f"The chain does not show the saved {what} {tx}. Stopping.")
+    return receipt
+
+
+def check_paid(receipt, unsigned):
+    """This transaction used this payment's nonce and moved exactly its amount, or the run stops."""
+    logs = [e for e in receipt["logs"] if e["address"].lower() == USDC.lower()]
+    used = any(e["topics"][0] == NONCE_USED_EVENT and int(e["topics"][1], 16) == int(unsigned["from"], 16)
+               and e["topics"][2].lower() == unsigned["nonce"].lower() for e in logs)
+    moved = sum(int(e["data"], 16) for e in logs
+                if e["topics"][0] == TRANSFER_TOPIC and int(e["topics"][1], 16) == int(unsigned["from"], 16)
+                and int(e["topics"][2], 16) == int(unsigned["to"], 16))
+    if int(receipt["status"], 16) != 1 or not used or moved != int(unsigned["value"]):
+        raise agent.Unresolved(f"Transaction {receipt['transactionHash']} is not the exact payment that was started. Stopping.")
+    return {"tx": receipt["transactionHash"], "paid_raw": moved, "block": int(receipt["blockNumber"], 16)}
 
 
 def make_pay(rpc, desk, seller, quote_url, job_url):
-    def pay(c, usd):
+    def pay(c, usd, begin):
         allowed_raw = agent.to_raw(usd)
         url = quote_url if c.id == "price-check" else f"{job_url}/job/{c.id}?usd={usd}"
         status, _, headers = _http_get(url)
@@ -122,36 +150,68 @@ def make_pay(rpc, desk, seller, quote_url, job_url):
             raise RuntimeError(f"Expected a 402 challenge from {c.id}, got {status}.")
         required = x402.decode_header(_header(headers, x402.HEADER_REQUIRED))
         agent.check_challenge(required, allowed_raw, USDC, NETWORK, seller.address)  # the guard before signing
-        signed = {x402.HEADER_SIGNATURE: x402.encode_header(sign_payment(rpc, desk, required))}
-        status, body, headers = _http_get(url, signed)
-        settled = x402.decode_header(_header(headers, x402.HEADER_RESPONSE) or "e30=")
-        if status != 200 or not settled.get("success"):
-            raise RuntimeError(f"Paid call {c.id} failed ({status}): {settled.get('errorReason')}")
-        tx = settled["transaction"]
-        moved, block = transferred(rpc, tx, desk.address, seller.address)
-        return {"tx": tx, "paid_raw": moved, "block": block, "http": [402, status],
-                "response": json.loads(body)}
+        unsigned = new_payment(rpc, desk, required)
+        begin({"unsigned": unsigned, "from_block": max(0, block_number(rpc) - 100)})  # saved before signing
+        signed = {x402.HEADER_SIGNATURE: x402.encode_header(sign_payment(desk, required, unsigned))}
+        try:
+            status, body, headers = _http_get(url, signed)
+            settled = x402.decode_header(_header(headers, x402.HEADER_RESPONSE) or "e30=")
+            ok, tx = status == 200 and settled.get("success") is True, settled.get("transaction")
+            response = json.loads(body) if ok else None
+        except Exception:  # the seller's text could repeat the signed payment, so it is never shown
+            ok = False
+        if not ok:
+            raise agent.Unresolved(f"No usable answer for the paid call {c.id}. It may have been paid. Stopping. "
+                                   "Run again with the same --state to check the chain.")
+        return {**check_paid(wait_receipt(rpc, tx), unsigned), "http": [402, status], "response": response}
     return pay
 
 
-def make_record(rpc, desk, log):
-    def record(c, decision, payment, receipt):
-        allowed = agent.pay_amount(decision) or "0"
-        expected = (ACTIONS[decision["action"]], agent.to_raw(decision["amount_usd"]) // 10**4,
-                    agent.to_raw(allowed) // 10**4, (payment["tx"] if payment else ZERO32).lower(), decision["reason"])
-        before = uint(rpc, log, "count()(uint256)")
-        tx = send(rpc, desk, log, "record(bytes32,uint8,uint256,uint256,bytes32,string)", receipt, *map(str, expected))
-        if int(tx.get("status", "0x0"), 16) != 1:
-            raise RuntimeError(f"Spend record reverted: {tx.get('error', '')}")
-        events = [e for e in tx.get("logs", []) if e["address"].lower() == log.lower()]
+def make_find_payment(rpc, desk, seller):
+    def find_payment(c, usd, intent, tx):
+        unsigned = intent["unsigned"]
+        if (unsigned["from"].lower(), unsigned["to"].lower(), unsigned["value"]) != (
+                desk.address.lower(), seller.address.lower(), str(agent.to_raw(usd))):
+            raise agent.Unresolved(f"The saved payment for {c.id} is not the one the desk allows. Stopping.")
+        topics = [NONCE_USED_EVENT, "0x" + unsigned["from"][2:].lower().zfill(64), unsigned["nonce"]]
+        return check_paid(find_receipt(rpc, f"payment for {c.id}", tx, USDC, topics, intent["from_block"]), unsigned)
+    return find_payment
+
+
+def check_record(receipt, log, c, decision, payment, digest):
+    allowed = agent.pay_amount(decision) or "0"
+    expected = (ACTIONS[decision["action"]], agent.to_raw(decision["amount_usd"]) // 10**4,
+                agent.to_raw(allowed) // 10**4, (payment["tx"] if payment else ZERO32).lower(), decision["reason"])
+    events = [e for e in receipt.get("logs", []) if e["address"].lower() == log.lower()
+              and e["topics"][0] == RECORD_EVENT and e["topics"][2].lower() == digest.lower()]
+    if int(receipt.get("status", "0x0"), 16) == 1 and len(events) == 1:
         raw = cast(["abi-decode", "--input", "f(uint8,uint256,uint256,bytes32,string)", events[0]["data"]]).stdout
         lines = [x.strip().split(" [")[0].strip('"') for x in raw.strip().splitlines()]
-        decoded = (int(lines[0]), int(lines[1]), int(lines[2]), lines[3].lower(), lines[4])
-        n = int(events[0]["topics"][1], 16)
-        if decoded != expected or events[0]["topics"][2].lower() != receipt.lower() or n != before + 1:
-            raise RuntimeError(f"Recorded event for {c.id} does not match the decision.")
-        return {"tx": tx["transactionHash"], "entry": n, "block": int(tx["blockNumber"], 16)}
+        if (int(lines[0]), int(lines[1]), int(lines[2]), lines[3].lower(), lines[4]) == expected:
+            return {"tx": receipt["transactionHash"], "entry": int(events[0]["topics"][1], 16),
+                    "block": int(receipt["blockNumber"], 16)}
+    raise agent.Unresolved(f"The record for {c.id} failed or does not match the decision. Stopping. "
+                           "Run again with the same --state to check the chain.")
+
+
+def make_record(rpc, desk, log):
+    def record(c, decision, payment, digest, begin):
+        allowed = agent.pay_amount(decision) or "0"
+        fields = (ACTIONS[decision["action"]], agent.to_raw(decision["amount_usd"]) // 10**4,
+                  agent.to_raw(allowed) // 10**4, (payment["tx"] if payment else ZERO32).lower(), decision["reason"])
+        begin({"digest": digest, "from_block": max(0, block_number(rpc) - 100)})  # saved before sending
+        tx = send(rpc, desk, log, "record(bytes32,uint8,uint256,uint256,bytes32,string)", digest, *map(str, fields))
+        return check_record(tx, log, c, decision, payment, digest)
     return record
+
+
+def make_find_record(rpc, log):
+    def find_record(c, decision, payment, digest, intent, tx):
+        if intent["digest"] != digest:
+            raise agent.Unresolved(f"The saved record for {c.id} is for another decision. Stopping.")
+        receipt = find_receipt(rpc, f"record for {c.id}", tx, log, [RECORD_EVENT, None, digest], intent["from_block"])
+        return check_record(receipt, log, c, decision, payment, digest)
+    return find_record
 
 
 @contextmanager
@@ -213,7 +273,8 @@ def run_calls(rpc, desk, seller, log, progress, save, public, line):
         steps, end = agent.run(agent.PLAN,
                                make_pay(rpc, desk, seller, f"http://127.0.0.1:{quote.server_port}/quote",
                                         f"http://127.0.0.1:{jobs.server_port}"),
-                               make_record(rpc, desk, log), say=line, state=calls, save=save)
+                               make_record(rpc, desk, log), make_find_payment(rpc, desk, seller), make_find_record(rpc, log),
+                               run_id=progress["run_id"], say=line, state=calls, save=save)
     finally:
         for server in (quote, jobs):
             server.shutdown()
