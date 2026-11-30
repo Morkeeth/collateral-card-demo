@@ -12,7 +12,7 @@
     <header class="intro">
       <h1>Stock Desk for agents</h1>
       <p class="lede" data-testid="problem">
-        Over a weekend, the lender still prices tokenized stocks at Friday's close. An agent that borrows against them on Base can be told yes to a spend it cannot afford. The desk checks every spend at the Base pool price first.
+        Over a weekend, the lender still prices tokenized stocks at Friday's close. An agent that borrows against them on Base can be told yes to a spend it cannot afford. The desk checks every spend at the Base pool price first. <strong>The loan is simulated.</strong>
       </p>
       <section class="ask" aria-label="One spend request, two answers">
         <form class="try" id="try" data-testid="try" aria-label="Try your own spend" novalidate>
@@ -57,7 +57,7 @@
       <p class="section-note">The agent has four paid calls to make. Before each one it asks the desk, then pays only what the desk allows, in test USDC, and records the decision on chain. It starts from the demo book, after $20 was already spent that weekend.</p>
       <ol class="desk-checks agent-steps" id="agent-steps"></ol>
       <p class="agent-summary" id="agent-summary" role="status">Loading the agent run…</p>
-      <p class="quote-provenance">Public Base Sepolia, 29 November 2026 UTC. Prices: the recorded 6 November weekend. One testnet wallet pays, settles and records. The sellers are stand-ins on the agent's machine; the payments are real test USDC. The loan is simulated. This run was made before the payment fixes of 30 November 2026. The fixed code did not make this receipt and has not made a public run. On the saved prices, it gives the same decisions and amounts. <a href="https://github.com/Morkeeth/collateral-card-demo#known-problems-in-the-agent-run">All known problems</a> · <a href="demo/agent-sepolia.json">Run receipt</a> · <a href="https://github.com/Morkeeth/collateral-card-demo/blob/main/proof/run_agent.py">Agent code</a></p>
+      <p class="quote-provenance">Public Base Sepolia, 29 November 2026 UTC. Prices: the recorded 6 November weekend. One testnet wallet pays, settles and records. The sellers are stand-ins on the agent's machine; the payments are real test USDC. The loan is simulated. This run was made before the payment fixes of 30 November 2026. The fixed code did not make this receipt and has not made a public run. On the saved prices, it gives the same decisions and amounts. <a href="https://github.com/Morkeeth/collateral-card-demo#known-problems-in-the-agent-run">Known problems</a> · <a href="demo/agent-sepolia.json">Run receipt</a> · <a href="https://github.com/Morkeeth/collateral-card-demo/blob/main/proof/collateral_card/agent.py">Agent decision code</a>. The payment runners are experimental and not for use.</p>
     </section>
 
     <section class="live" id="live" data-testid="live" data-state="loading" aria-labelledby="live-heading">
@@ -150,9 +150,10 @@
               <dd id="quote-gap"></dd>
             </div>
           </dl>
-          <p class="quote-provenance">Historical prices. Payment settled on public Base Sepolia in test USDC (<a href="https://base-sepolia.blockscout.com/tx/0x17e720bc2436cde2f4162902da4382e97202644ff009b1686b3817dc3bcea7bf">transaction</a>). Reusing the same authorization caused no second debit.</p>
+          <p class="quote-provenance">Historical prices. Payment settled on public Base Sepolia in test USDC (<a href="https://base-sepolia.blockscout.com/tx/0x17e720bc2436cde2f4162902da4382e97202644ff009b1686b3817dc3bcea7bf">transaction</a>). In the local copy run, reusing the same authorization caused no second debit.</p>
           <div class="judge-links">
-            <a href="demo/paid-quote.json">Payment receipt</a>
+            <a href="demo/public-sepolia.json">Public payment receipt</a>
+            <a href="demo/paid-quote.json">Local copy receipt</a>
             <a href="proof/backtest-observations.csv">Price observations</a>
             <a href="#earned-heading">See how income affected the loan</a>
           </div>
@@ -358,7 +359,7 @@
       <p class="section-note">
         This page displays saved results. See the
         <a href="proof/recorded-comparison.json">recorded comparison</a> and the
-        <a href="https://github.com/Morkeeth/collateral-card-demo/tree/main/proof">inputs and reproduction steps</a>.
+        <a href="https://github.com/Morkeeth/collateral-card-demo/blob/main/proof/README.md">receipt guide</a>.
       </p>
     </section>
 
