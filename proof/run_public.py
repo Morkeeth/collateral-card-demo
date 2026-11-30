@@ -28,7 +28,8 @@ from collateral_card import agent, x402  # noqa: E402
 from collateral_card.demo import X402_AMOUNT, _free_port, _header, _http_get, _rpc  # noqa: E402
 from collateral_card.desk import DEMO_BOOK, DEMO_LIMITS, check_spend  # noqa: E402
 from collateral_card.paid_quote import DEMO_REQUEST, weekend_quote  # noqa: E402
-from progress import LOCK_DIR, open_progress, wallet_lock  # noqa: E402
+from progress import (LOCK_DIR, NEW, REUSED, check_new_receipt, open_progress, run_mode,  # noqa: E402
+                      wallet_lock, write_receipt)
 
 ROOT = Path(__file__).resolve().parents[1]
 PUBLIC_RPC = "https://sepolia.base.org"
@@ -278,13 +279,13 @@ def run_steps(rpc, desk, seller, state, save, public, state_path):
         raise SystemExit(f"Desk wallet {desk.address} has {eth_before} wei. Waiting for test ETH.")
     if usdc(desk.address) < X402_AMOUNT:
         raise SystemExit(f"Desk wallet {desk.address} holds under 0.05 test USDC. Waiting for the faucet.")
-    txs = {}
+    txs, deployed = {}, NEW
 
     # 1. The public spend record, deployed once.
     state.setdefault("StockDeskLog", None)
     log = state.get("StockDeskLog")
     if log and _rpc(rpc, "eth_getCode", [log, "latest"]) not in ("0x", None):
-        txs["deploy"] = state.get("deploy_tx")
+        txs["deploy"], deployed = state.get("deploy_tx"), REUSED
     else:
         begin("contract deployment")
         receipt = deploy(rpc, desk)
@@ -372,8 +373,10 @@ def run_steps(rpc, desk, seller, state, save, public, state_path):
     }
     if not all(checks.values()):
         raise RuntimeError(f"Checks failed: {[k for k, v in checks.items() if not v]}")
+    status = {"deploy": deployed, "payment": NEW, "record": NEW}
     out = {
-        "mode": "public Base Sepolia" if public else "rehearsal on a local Base Sepolia fork",
+        "mode": run_mode("public Base Sepolia" if public else "rehearsal on a local Base Sepolia fork", status),
+        "transaction_status": status,
         "chain_id": CHAIN_ID,
         "desk_wallet": desk.address,
         "seller": seller.address,
@@ -409,6 +412,7 @@ def main():
     args = parser.parse_args()
     if args.public and not args.state:
         parser.error("--public needs --state PATH, outside the repository. Use the same path to resume a run.")
+    check_new_receipt(args.out)
     desk, seller = Key(KEY_FILE), Key(SELLER_FILE)
     ctx = rehearsal_fork(desk, seller) if args.rehearse else nullcontext(PUBLIC_RPC)
     with ctx as rpc:
@@ -416,7 +420,7 @@ def main():
     text = json.dumps(result, indent=2) + "\n"
     for key in (desk, seller):
         assert key._secret.removeprefix("0x") not in text
-    args.out.write_text(text, encoding="utf-8")
+    write_receipt(args.out, text)
     print(f"PASS · {result['mode']}: log {result['spend_record_contract']}, "
           f"{len(result['transactions'])} transactions, decision {result['decision']['action']}.")
 

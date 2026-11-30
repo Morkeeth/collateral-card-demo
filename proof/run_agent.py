@@ -27,7 +27,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from collateral_card import agent, x402  # noqa: E402
 from collateral_card.demo import X402_AMOUNT, _free_port, _header, _http_get, _rpc  # noqa: E402
 from collateral_card.desk import DEMO_LIMITS, weekend_powers  # noqa: E402
-from progress import LOCK_DIR, open_progress, wallet_lock  # noqa: E402
+from progress import (LOCK_DIR, NEW, check_new_receipt, open_progress, run_mode, wallet_lock,  # noqa: E402
+                      write_receipt)
 from run_public import (ACTIONS, CHAIN_ID, KEY_FILE, PUBLIC_RPC, SELLER_FILE, USDC, Key, block_number,  # noqa: E402
                         block_time, call, cast, deploy, eth_balance, new_payment, quote_server,
                         require_sepolia, send, sign_payment,
@@ -289,13 +290,15 @@ def run_calls(rpc, desk, seller, log, progress, save, public, line):
     line(f"When the lending price reopened: paying every ask leaves health {reopen['without_desk']['health']}, "
          f"{side(reopen['floor_breached_without_desk'])} the {reopen['floor']} floor. What the desk paid leaves "
          f"{reopen['with_desk']['health']}, {side(reopen['floor_breached_with_desk'])} it.")
-    txs = {}
-    for s in steps:
-        if s.get("payment"):
-            txs[f"{s['call']['id']}_payment"] = s["payment"]["tx"]
-        txs[f"{s['call']['id']}_record"] = s["record"]["tx"]
+    sent = {f"{s['call']['id']}_{kind}": s[kind] for s in steps for kind in ("payment", "record") if kind in s}
+    txs = {name: t["tx"] for name, t in sent.items()}
+    status = {name: t["origin"] for name, t in sent.items()}
+    new = sum(s == NEW for s in status.values())
+    if not new:
+        line("Nothing was sent in this run. Every transaction above is from an earlier run.")
     out = {
-        "mode": "public Base Sepolia" if public else "rehearsal on a local Base Sepolia fork",
+        "mode": run_mode("public Base Sepolia" if public else "rehearsal on a local Base Sepolia fork", status),
+        "new_transactions": new, "reused_transactions": len(status) - new, "transaction_status": status,
         "chain_id": CHAIN_ID, "desk_wallet": desk.address, "seller": seller.address, "test_usdc": USDC,
         "spend_record_contract": log, "weekend_friday": agent.RUN_WEEKEND, "as_of_utc": agent.RUN_AS_OF,
         "start_book": {"positions": [list(p) for p in agent.RUN_BOOK.positions], "debt_usd": b.debt_usd,
@@ -330,6 +333,7 @@ def main():
     args = parser.parse_args()
     if args.public and not args.state:
         parser.error("--public needs --state PATH, outside the repository. Use the same path to resume a run.")
+    check_new_receipt(args.out)
     desk, seller = Key(KEY_FILE), Key(SELLER_FILE)
     if args.public:
         result = run(PUBLIC_RPC, desk, seller, args.state, True, args.pace)
@@ -340,8 +344,9 @@ def main():
     text = json.dumps(result, indent=2) + "\n"
     for key in (desk, seller):
         assert key._secret.removeprefix("0x") not in text
-    args.out.write_text(text, encoding="utf-8")
-    print(f"PASS · {result['mode']}: {len(result['transactions'])} transactions, receipt {args.out}")
+    write_receipt(args.out, text)
+    print(f"{'PASS' if result['new_transactions'] else 'NOTHING SENT'} · {result['mode']}. "
+          f"New: {result['new_transactions']}, reused: {result['reused_transactions']}. Receipt: {args.out}")
 
 
 if __name__ == "__main__":

@@ -15,6 +15,9 @@ ROOT = Path(__file__).resolve().parents[1]
 LOCK_DIR = Path.home() / ".local/state/stock-desk"
 
 
+NEW, REUSED = "new in this run", "reused from an earlier run"
+
+
 class ProgressError(Exception):
     """The saved progress cannot be used safely. Nothing was sent."""
 
@@ -78,6 +81,27 @@ def open_progress(path, setup, wallet_lock=None):
             data = {"setup": setup, "run_id": secrets.token_hex(16), "calls": {}}
             _write(path, data)
         yield data, lambda: _write(path, data)
+
+
+def run_mode(where, status):
+    """What a receipt calls this run. Only a run that sent everything itself gets the plain name."""
+    sent = sum(s == NEW for s in status.values())
+    if sent == len(status):
+        return where
+    if sent:
+        return f"resumed run on {where}: {sent} new transactions, {len(status) - sent} reused"
+    return f"nothing sent: saved results of an earlier run on {where}"
+
+
+def check_new_receipt(path):
+    """Before anything is sent: the receipt must be a new file in a folder that exists."""
+    if os.path.lexists(path) or not Path(path).parent.is_dir():
+        raise SystemExit(f"{path} already exists or its folder does not. Choose a new --out path. Nothing was sent.")
+
+
+def write_receipt(path, text):
+    with open(path, "x", encoding="utf-8") as out:  # "x" never overwrites
+        out.write(text)
 
 
 def wallet_lock(folder, chain_id, wallet):

@@ -12,6 +12,8 @@ import json
 from dataclasses import dataclass, replace
 from decimal import Decimal
 
+from progress import NEW, REUSED
+
 from .desk import Book, _d, _health, _hf, _usd, check_spend
 
 USDC_UNIT = 10**6  # test USDC has 6 decimals
@@ -117,6 +119,8 @@ def run(plan, pay, record, find_payment=None, find_record=None, *, run_id=None, 
         word = {"ALLOW": f"ALLOW ${allowed}", "CUT": f"CUT to ${allowed}", "REFUSE": "REFUSE"}[decision["action"]]
         say(f"      Friday's lending price says {lender}. The desk says {word}. {decision['reason']}")
         payment = done.get("payment")
+        paid_status = REUSED if "payment_intent" in done else NEW
+        record_status = REUSED if "record_intent" in done else NEW
         recorded = "record" in done or "record_intent" in done
         if "payment_intent" in done and allowed is not None:
             found = find_payment(call, allowed, done["payment_intent"], payment and payment["tx"])
@@ -131,7 +135,8 @@ def run(plan, pay, record, find_payment=None, find_record=None, *, run_id=None, 
             done["payment"] = payment
             save()
         if payment:
-            say(f"      Paid {allowed} test USDC: {payment['tx']}")
+            did = "Paid" if paid_status == NEW else "Reused from an earlier run: paid"
+            say(f"      {did} {allowed} test USDC: {payment['tx']}")
         else:
             say("      Paid nothing.")
         receipt, preimage = digest(call, decision, payment["tx"] if payment else None, book, run_id)
@@ -145,10 +150,12 @@ def run(plan, pay, record, find_payment=None, find_record=None, *, run_id=None, 
         if not saved:
             done["record"] = {**found, "digest": receipt, "preimage": preimage}
             save()
-        say(f"      Recorded the decision on chain: {done['record']['tx']}")
+        did = "Recorded" if record_status == NEW else "Reused from an earlier run: recorded"
+        say(f"      {did} the decision on chain: {done['record']['tx']}")
         steps.append({"call": call.__dict__, "book_before": book.__dict__ | {"positions": [list(p) for p in book.positions]},
                       "decision": decision, "paid_usd": allowed or "0.00",
-                      **({"payment": payment} if payment else {}), "record": done["record"]})
+                      **({"payment": {**payment, "origin": paid_status}} if payment else {}),
+                      "record": {**done["record"], "origin": record_status}})
         if allowed is not None:
             book = after_spend(book, allowed)
     return steps, book
