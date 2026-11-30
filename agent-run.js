@@ -1,5 +1,5 @@
-// The agent run on public Base Sepolia, read from its saved receipt (demo/agent-sepolia.json,
-// written by proof/run_agent.py). Each paid call: what the agent wanted, what the lender and the
+// The agent run on public Base Sepolia, read from its saved receipt (demo/agent-sepolia.json).
+// Four spending requests, three payments. Each request: what the agent wanted, what the lender and the
 // desk said, what it paid, and the two transactions.
 (() => {
   const box = document.getElementById("agent");

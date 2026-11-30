@@ -58,7 +58,7 @@
     document.getElementById("desk-floor").textContent = `Owner's floor ${d.health.floor}`;
     document.getElementById("desk-safe").textContent = money.format(d.spend.safe_now_usd);
     document.getElementById("desk-lender-safe").textContent =
-      `Friday's price would allow ${money.format(d.spend.lender_would_allow_usd)}`;
+      `The last saved Friday feed update would allow ${money.format(d.spend.lender_would_allow_usd)}`;
     const breaches = document.getElementById("desk-breaches");
     for (const b of d.breaches) {
       const li = document.createElement("li");

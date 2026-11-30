@@ -1,5 +1,7 @@
 # Reproduce the forecast and loan replay
 
+This guide is for developers. Judges should use the [evidence page](https://morkeeth.github.io/collateral-card-demo/evidence.html), which is read only. It also covers the agent's separate run: four spending requests, three payments. One request was refused. The requests add up to $17.05, and the payments add up to 6.31 test USDC. The research report payment went to a stand-in seller.
+
 ## Verify the forecast and saved loan replay offline
 
 From the repository root with Python 3.10 or later:
@@ -16,7 +18,7 @@ The [weekend backtest source manifest](SOURCE-MANIFEST.md) lists the saved obser
 
 The judge page displays saved results from a local Base mainnet fork. The interactive rule and chart use recorded prices in the browser. [recorded-comparison.json](recorded-comparison.json) contains the same outcome fields as the page bundle, with local RPC addresses omitted.
 
-The experiment replays the NVDAc weekend starting 6 November 2026. The oracle stand-in moves from $187.9661 to $183.0326. The agent supplies 2 stand-in NVDAc with target starting health 1.0042. Both trials move the borrowed USDC out of the agent's balance before any sales. One simulated buyer makes 518 x402 payments of 0.05 USDC to a demo endpoint in the paid trial. The endpoint in the original saved run returned the acknowledgment `{"ok":true}` and delivers no forecast. The control makes zero sales. [inputs.json](inputs.json) fixes these inputs and records the forecast estimate, forecast band, and collateral factor.
+The experiment replays the NVDAc weekend starting 6 November 2026. The oracle stand-in moves from the last saved Friday feed update, $187.9661, to $183.0326. The agent supplies 2 stand-in NVDAc with target starting health 1.0042. Both trials move the borrowed USDC out of the agent's balance before any sales. One simulated buyer makes 518 x402 payments of 0.05 USDC to a demo endpoint in the paid trial. The endpoint in the original saved run returned the acknowledgment `{"ok":true}` and delivers no forecast. The control makes zero sales. [inputs.json](inputs.json) fixes these inputs and records the forecast estimate, forecast band, and collateral factor.
 
 | Recorded outcome | Simulated payment income | Income removed |
 | --- | ---: | ---: |

@@ -12,7 +12,7 @@
     <header class="intro">
       <h1>Stock Desk for agents</h1>
       <p class="lede" data-testid="problem">
-        Over a weekend, the lender still prices tokenized stocks at Friday's close. An agent that borrows against them on Base can be told yes to a spend it cannot afford. The desk checks every spend at the Base pool price first. <strong>The loan is simulated.</strong>
+        In this replay, the lender uses the last saved Friday feed update for stock tokens. It can say yes to a spend that breaks the owner's limit. The desk checks the Base pool price first. <strong>The loan is simulated.</strong>
       </p>
       <section class="ask" aria-label="One spend request, two answers">
         <form class="try" id="try" data-testid="try" aria-label="Try your own spend" novalidate>
@@ -27,7 +27,7 @@
         <p class="ask-request" data-testid="agent-request"><span id="ask-when">Before the lending price reopens</span>, the agent asks to spend <b class="num" id="ask-amount"></b><span id="ask-split"></span>.</p>
         <div class="answers">
           <div class="answer" data-testid="lender-answer">
-            <p class="answer-who">The lender, at Friday's price</p>
+            <p class="answer-who">The lender, at the last saved Friday feed update</p>
             <p class="answer-says"><b id="ask-lender-word"></b> <span class="num" id="ask-lender"></span></p>
           </div>
           <div class="answer answer-desk" data-testid="decision">
@@ -38,7 +38,7 @@
         </div>
       </section>
       <nav class="judge-links" aria-label="Explore the demo">
-        <a href="https://github.com/Morkeeth/collateral-card-demo#verify-offline">Offline check instructions</a>
+        <a href="evidence.html">Evidence for judges</a>
         <a href="#agent-heading">The agent run</a>
         <a href="#live-heading">This weekend, live</a>
         <a href="#weekends-heading">All eight weekends</a>
@@ -47,17 +47,16 @@
         <a href="#earned-heading">Compare the two loans</a>
         <a class="rule-link" href="#attack-heading">Test the rule</a>
         <a href="#limits-heading">Replay limits</a>
-        <a data-testid="source-link" href="https://github.com/Morkeeth/collateral-card-demo/blob/main/README.md">Code and proof</a>
       </nav>
     </header>
 
 
     <section class="agent" id="agent" data-testid="agent" data-state="loading" aria-labelledby="agent-heading">
       <h2 id="agent-heading">An agent that asks first, on Base Sepolia</h2>
-      <p class="section-note">The agent has four paid calls to make. Before each one it asks the desk, then pays only what the desk allows, in test USDC, and records the decision on chain. It starts from the demo book, after $20 was already spent that weekend.</p>
+      <p class="section-note">The agent made four spending requests and three payments. One request was refused. It asked the desk before each payment, paid only what the desk allowed in test USDC, and recorded each decision on chain. The requests add up to $17.05, and the payments add up to 6.31 test USDC. The research report payment went to a stand-in seller. The agent starts from the demo book, after $20 was already spent that weekend.</p>
       <ol class="desk-checks agent-steps" id="agent-steps"></ol>
       <p class="agent-summary" id="agent-summary" role="status">Loading the agent run…</p>
-      <p class="quote-provenance">Public Base Sepolia, 29 November 2026 UTC. Prices: the recorded 6 November weekend. One testnet wallet pays, settles and records. The sellers are stand-ins on the agent's machine; the payments are real test USDC. The loan is simulated. This run was made before the payment fixes of 30 November 2026. The fixed code did not make this receipt and has not made a public run. On the saved prices, it gives the same decisions and amounts. <a href="https://github.com/Morkeeth/collateral-card-demo#known-problems-in-the-agent-run">Known problems</a> · <a href="demo/agent-sepolia.json">Run receipt</a> · <a href="https://github.com/Morkeeth/collateral-card-demo/blob/main/proof/collateral_card/agent.py">Agent decision code</a>. The payment runners are experimental and not for use.</p>
+      <p class="quote-provenance">Public Base Sepolia, 29 November 2026 UTC. Prices: the recorded 6 November weekend. One testnet wallet pays, settles and records. The sellers are stand-ins on the agent's machine; the payments are real test USDC. The loan is simulated. This run was made before the payment fixes of 30 November 2026. The fixed code did not make this receipt and has not made a public run. On the saved prices, it gives the same decisions and amounts. <a href="evidence.html#known-problems">Known problems</a> · <a href="demo/agent-sepolia.json">Run receipt</a>. The payment runners are experimental and not for use.</p>
     </section>
 
     <section class="live" id="live" data-testid="live" data-state="loading" aria-labelledby="live-heading">
@@ -112,18 +111,17 @@
           <li>It paid <strong>0.05 test USDC</strong> for the weekend price check. A second use of the same payment was refused. <a href="https://base-sepolia.blockscout.com/tx/0x17e720bc2436cde2f4162902da4382e97202644ff009b1686b3817dc3bcea7bf">Payment</a></li>
           <li>It recorded <b>CUT</b>: 40.00 asked, 26.31 allowed, with the payment and a digest of the quote. <a href="https://base-sepolia.blockscout.com/tx/0xccbaea0f7e4c435a83d0ef4afadf6f6023c8c9b233f0dc686dbebf4418766f49">Recorded decision</a></li>
         </ol>
-        <p class="quote-provenance">Testnet only. Prices are historical replays and the loan is simulated. <a href="https://github.com/Morkeeth/collateral-card-demo#judge-walkthrough-from-the-agents-request-to-the-explorer">How to check each step</a></p>
+        <p class="quote-provenance">Testnet only. Prices are historical replays and the loan is simulated. <a href="evidence.html">How to check each step</a></p>
         <div class="judge-links">
           <a href="demo/desk.json">Desk receipt</a>
-          <a href="https://github.com/Morkeeth/collateral-card-demo/blob/main/proof/collateral_card/desk.py">Desk code</a>
           <a href="#paid-quote-heading">The price check it reads</a>
         </div>
       </div>
     </section>
 
     <section class="offline" aria-labelledby="offline-heading">
-      <h2 id="offline-heading">Verify offline</h2>
-      <p class="section-note">From the repository root with Python 3.10 or later, run <code>python3 -B proof/verify_judge.py</code> to rebuild the forecast and verify the saved replay receipts.</p>
+      <h2 id="offline-heading">Check the evidence</h2>
+      <p class="section-note">The <a href="evidence.html">evidence page</a> links to the saved receipts and public test transactions. There is nothing to run.</p>
     </section>
 
     <section class="paid-quote" aria-labelledby="paid-quote-heading">
@@ -359,7 +357,7 @@
       <p class="section-note">
         This page displays saved results. See the
         <a href="proof/recorded-comparison.json">recorded comparison</a> and the
-        <a href="https://github.com/Morkeeth/collateral-card-demo/blob/main/proof/README.md">receipt guide</a>.
+        <a href="evidence.html">evidence page</a>.
       </p>
     </section>
 
