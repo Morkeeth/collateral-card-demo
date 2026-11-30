@@ -48,7 +48,7 @@ The lender would say yes. The desk says spend at most 26.31.
 
 **3. The spend record exists on Base Sepolia.** The desk wallet deployed `StockDeskLog`, a contract that only the desk wallet can write to. It records decisions and never trades.
 
-- Desk wallet: [0xFFF4...D7BC](https://base-sepolia.blockscout.com/address/0xFFF475A9cC3c552483612D2699DE26114F8DD7BC). This is a fresh testnet-only key. It has sent three transactions, the three below. Its page also lists the incoming faucet transfers.
+- Desk wallet: [0xFFF4...D7BC](https://base-sepolia.blockscout.com/address/0xFFF475A9cC3c552483612D2699DE26114F8DD7BC). This is a fresh testnet-only key. This walkthrough covers its first three transactions, shown below. Its next seven are from [the agent run](#the-agent-run-on-base-sepolia). Its page also lists the incoming faucet transfers.
 - [Contract deployment](https://base-sepolia.blockscout.com/tx/0x432a35d82a008b510d21a2586bca0faa1cfc0574c11ab7f2b746c3ee898ab385) of [StockDeskLog at 0x123c...2128](https://base-sepolia.blockscout.com/address/0x123c296e78942074bb78fa3fcd50244a46a92128). Source: [contracts/StockDeskLog.sol](contracts/StockDeskLog.sol).
 
 ![The demo page links each step to its transaction](docs/walkthrough/2-desk-onchain.png)
@@ -85,7 +85,34 @@ python3 -c 'import json,hashlib; r=json.load(open("demo/public-sepolia.json")); 
 
 ![The recorded spend decision on Blockscout](docs/walkthrough/4-explorer-record.png)
 
-**What is real and what is replayed.** Real: the desk code, the three Base Sepolia transactions, the test USDC payment and the recorded decision. Replayed: the prices (Base mainnet observations from the 6 November weekend) and the agent's book (a demo book). The loan is simulated, because Base Sepolia has no lender or stock token at the addresses the replay uses. To rerun the public flow on a local copy of Base Sepolia with no funds: `python3 -B proof/run_public.py --rehearse --out /tmp/desk-rehearsal.json` (needs Foundry).
+**What is real and what is replayed.** In this walkthrough, these are real: the desk code, the three Base Sepolia transactions, the test USDC payment and the recorded decision. Replayed: the prices (Base mainnet observations from the 6 November weekend) and the agent's book (a demo book). The loan is simulated, because Base Sepolia has no lender or stock token at the addresses the replay uses. To rerun the public flow on a local copy of Base Sepolia with no funds: `python3 -B proof/run_public.py --rehearse --out /tmp/desk-rehearsal.json` (needs Foundry).
+
+## The agent run on Base Sepolia
+
+A small agent has four paid calls to make. It asks the desk before each one, pays only what the desk allows in Circle test USDC, and records every decision in the `StockDeskLog` contract from the walkthrough above. It ran once on public Base Sepolia. All seven transactions are in blocks from 29 November 2026, 01:57 UTC. The agent starts from the demo book after 20 USDC was already spent that weekend: debt 370.00 USDC and cash 0.00 USDC.
+
+| Call | Asked (USDC) | Lender | Desk | Paid (test USDC) | Transactions |
+| --- | ---: | --- | --- | ---: | --- |
+| Weekend price check | 0.05 | Yes | Allowed | 0.05 | [payment](https://base-sepolia.blockscout.com/tx/0x2d6fa99dcc8d8f1093087a7d58a20a7e5afdf8538b3fa7f87ead01f3d5d18bf1) · [record 2](https://base-sepolia.blockscout.com/tx/0x2490e8ebea5dae049243d1137688d61d6d80f9f251b660783599d8e29456148c) |
+| Filing summary | 2.00 | Yes | Allowed | 2.00 | [payment](https://base-sepolia.blockscout.com/tx/0xc3e4ed6ba23ea54d819a1d248eebb1911a660a2a664841b9239f23c52d7a6745) · [record 3](https://base-sepolia.blockscout.com/tx/0x5b5e445a03bb6c4ab08dd5ced0707a603996e73725636bcc298243549829eb2e) |
+| Research report | 12.00 | Yes | Cut to 4.26 | 4.26 | [payment](https://base-sepolia.blockscout.com/tx/0xb701350cee420096d86738f5c64d233e0e959709b58eb45b4fe083c1736be4bc) · [record 4](https://base-sepolia.blockscout.com/tx/0xd506e82731b3788723883c95af18000b4bd071baf03bcd6821a760a711724611) |
+| Chart pack | 3.00 | Yes | Refused | 0.00 | [record 5](https://base-sepolia.blockscout.com/tx/0x3a6b02475bfafc0cfb71905014092435622b914421b403cf5fe56b30541e4ebf) |
+
+The agent asked for 17.05 USDC and paid 6.31. After the replayed reopen, paying every ask would have left health at 1.296, under the 1.30 floor. The amount the agent paid left it at 1.334. Both are above 1.0, where liquidation starts. We chose the book, the calls and the prices asked to show the desk at work. This is one recorded weekend.
+
+The [run receipt](demo/agent-sepolia.json) and [resume file](demo/agent-sepolia-state.json) are saved. The code is [agent.py](proof/collateral_card/agent.py) for the loop, [run_agent.py](proof/run_agent.py) for the runner and [agent-run.js](agent-run.js) for the page section. On the saved prices, the code here gives the same decisions and amounts as the receipt, and `tests/test_agent.py` checks this. That does not prove these files are the exact bytes that made the 29 November receipt, and we do not claim it.
+
+Tests, from the repository root: `python3 -B -m unittest tests.test_agent tests.test_agent_page`. The page test needs Playwright with Chromium. The fork test is skipped unless `CHECK_BASE_SEPOLIA_FORK=1` is set. It also needs Foundry and the two testnet key files.
+
+### Known problems in the agent run
+
+These problems are still in the code. They should be fixed before any new public run.
+
+- **A rerun can pay twice.** The agent saves a payment only after the paid call returns and the amount check passes. If the payment settles and a later step fails before the save, nothing is saved. A rerun then signs and sends a new payment. The resume test covers only a rerun after a complete run, so the resume comments in the code promise too much.
+- **A rerun can record twice.** A decision record has the same gap. If the record reaches the chain but the agent stops before saving it, a rerun writes it again.
+- **A low price is paid before it is rejected.** The check before signing refuses a price above the allowed amount, but accepts one below it. The agent pays the lower price, then stops because the amount is not exact. That payment is not saved, so a rerun can pay again.
+- **The testnet key is a command-line argument.** [run_public.py](proof/run_public.py) passes the private key to Foundry's `cast` this way, and the agent runner reuses that code. Other processes on the same machine may be able to read the key while `cast` runs. Do not use this code with a key that holds real funds.
+- **Testnet only, and partly simulated.** The payments are test USDC. The prices are replayed from the 6 November weekend, the book is a demo book and the loan is simulated. The price check sells recorded data. The sellers for the other three calls are stand-ins and have no real report, summary or charts to deliver. The chart pack call was refused, so no seller was contacted. All the sellers run on the agent's machine. One testnet wallet pays, sends the settlement transactions and writes the records. The test USDC goes to a separate seller address.
 
 The loan rule underneath is Collateral Card, described below.
 

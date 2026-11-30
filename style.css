@@ -518,3 +518,10 @@ input[type="number"]:focus-visible,
   .live-table th:nth-child(2), .live-table td:nth-child(2) { display: table-cell; }
   .live-table th, .live-table td { font-size: 0.85rem; padding: 0.35rem 0.2rem; }
 }
+
+/* The agent run on Base Sepolia. */
+.agent { margin-top: 2rem; }
+.agent-steps li p { margin: 0.15rem 0; }
+.agent-want { font-weight: 600; }
+.agent-proof { font-size: 0.9rem; }
+.agent-summary { font-weight: 700; max-width: 44rem; }

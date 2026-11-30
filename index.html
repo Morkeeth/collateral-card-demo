@@ -39,6 +39,7 @@
       </section>
       <nav class="judge-links" aria-label="Explore the demo">
         <a href="https://github.com/Morkeeth/collateral-card-demo#verify-offline">Offline check instructions</a>
+        <a href="#agent-heading">The agent run</a>
         <a href="#live-heading">This weekend, live</a>
         <a href="#weekends-heading">All eight weekends</a>
         <a href="#desk-heading">Open the desk</a>
@@ -50,6 +51,14 @@
       </nav>
     </header>
 
+
+    <section class="agent" id="agent" data-testid="agent" data-state="loading" aria-labelledby="agent-heading">
+      <h2 id="agent-heading">An agent that asks first, on Base Sepolia</h2>
+      <p class="section-note">The agent has four paid calls to make. Before each one it asks the desk, then pays only what the desk allows, in test USDC, and records the decision on chain. It starts from the demo book, after $20 was already spent that weekend.</p>
+      <ol class="desk-checks agent-steps" id="agent-steps"></ol>
+      <p class="agent-summary" id="agent-summary" role="status">Loading the agent run…</p>
+      <p class="quote-provenance">Public Base Sepolia, 29 November 2026 UTC. Prices: the recorded 6 November weekend. One testnet wallet pays, settles and records. The sellers are stand-ins on the agent's machine; the payments are real test USDC. The loan is simulated. The code now in the repository gives the same decisions and amounts on the saved prices. We have not shown that it is byte for byte the code that made this run. Known problem: if a call is interrupted, a rerun can pay or record twice. <a href="https://github.com/Morkeeth/collateral-card-demo#known-problems-in-the-agent-run">All known problems</a> · <a href="demo/agent-sepolia.json">Run receipt</a> · <a href="https://github.com/Morkeeth/collateral-card-demo/blob/main/proof/run_agent.py">Agent code</a></p>
+    </section>
 
     <section class="live" id="live" data-testid="live" data-state="loading" aria-labelledby="live-heading">
       <h2 id="live-heading">This weekend, live</h2>
@@ -382,5 +391,6 @@
   <script src="desk-rule.js"></script>
   <script src="desk.js"></script>
   <script src="live.js"></script>
+  <script src="agent-run.js"></script>
 </body>
 </html>

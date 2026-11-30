@@ -1,0 +1,339 @@
+{
+  "mode": "public Base Sepolia",
+  "chain_id": 84532,
+  "desk_wallet": "0xFFF475A9cC3c552483612D2699DE26114F8DD7BC",
+  "seller": "0xCed779ef8CbbDF17b990974b0cbc27D64e38c67B",
+  "test_usdc": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+  "spend_record_contract": "0x123c296e78942074bb78fa3fcd50244a46a92128",
+  "weekend_friday": "2026-11-06",
+  "as_of_utc": "2026-11-09T00:05:00Z",
+  "start_book": {
+    "positions": [
+      [
+        "NVDAc",
+        "2"
+      ],
+      [
+        "TSLAc",
+        "0.5"
+      ],
+      [
+        "AAPLc",
+        "0.5"
+      ]
+    ],
+    "debt_usd": "370.00",
+    "cash_usd": "0.00",
+    "spent_this_week_usd": "20.00"
+  },
+  "end_book": {
+    "debt_usd": "376.31",
+    "cash_usd": "0.00",
+    "spent_this_week_usd": "26.31"
+  },
+  "steps": [
+    {
+      "call": {
+        "id": "price-check",
+        "what": "the weekend price check for NVDAc",
+        "usd": "0.05"
+      },
+      "book_before": {
+        "positions": [
+          [
+            "NVDAc",
+            "2"
+          ],
+          [
+            "TSLAc",
+            "0.5"
+          ],
+          [
+            "AAPLc",
+            "0.5"
+          ]
+        ],
+        "debt_usd": "370.00",
+        "cash_usd": "0.00",
+        "spent_this_week_usd": "20.00"
+      },
+      "decision": {
+        "amount_usd": "0.05",
+        "from_cash_usd": "0.00",
+        "borrow_usd": "0.05",
+        "lender_would_allow": true,
+        "health_now": {
+          "lender_view": "1.375",
+          "weekend_view": "1.322",
+          "floor": "1.30"
+        },
+        "as_of_utc": "2026-11-09T00:05:00Z",
+        "action": "ALLOW",
+        "reason": "Weekend health stays above the floor.",
+        "health_after": "1.322"
+      },
+      "paid_usd": "0.05",
+      "payment": {
+        "tx": "0x2d6fa99dcc8d8f1093087a7d58a20a7e5afdf8538b3fa7f87ead01f3d5d18bf1",
+        "paid_raw": 50000,
+        "block": 64977989,
+        "http": [
+          402,
+          200
+        ],
+        "response": {
+          "mode": "historical replay",
+          "network": "Base",
+          "stock": "NVDAc",
+          "weekend_friday": "2026-11-06",
+          "as_of_utc": "2026-11-09T00:05:00Z",
+          "lending_price_usd": "187.96606001",
+          "lending_price_at_utc": "2026-11-06T21:39:16Z",
+          "pool_close_usd": "178.46556282635999",
+          "pool_close_at_utc": "2026-11-09T00:00:00Z",
+          "pool_minus_lending_percent": "-5.05",
+          "source": {
+            "lending_round": "36893488147419104163",
+            "pool_series": "main"
+          }
+        }
+      },
+      "record": {
+        "tx": "0x2490e8ebea5dae049243d1137688d61d6d80f9f251b660783599d8e29456148c",
+        "entry": 2,
+        "block": 64977998,
+        "digest": "0x3d119bece53e4260725c40e743b8ff39a1ce419c44af7f79ec4a4389a1917861",
+        "preimage": "{\"book_before\": {\"cash_usd\": \"0.00\", \"debt_usd\": \"370.00\", \"spent_this_week_usd\": \"20.00\"}, \"call\": {\"id\": \"price-check\", \"usd\": \"0.05\", \"what\": \"the weekend price check for NVDAc\"}, \"decision\": {\"action\": \"ALLOW\", \"amount_usd\": \"0.05\", \"as_of_utc\": \"2026-11-09T00:05:00Z\", \"borrow_usd\": \"0.05\", \"from_cash_usd\": \"0.00\", \"health_after\": \"1.322\", \"health_now\": {\"floor\": \"1.30\", \"lender_view\": \"1.375\", \"weekend_view\": \"1.322\"}, \"lender_would_allow\": true, \"reason\": \"Weekend health stays above the floor.\"}, \"payment_tx\": \"0x2d6fa99dcc8d8f1093087a7d58a20a7e5afdf8538b3fa7f87ead01f3d5d18bf1\"}"
+      }
+    },
+    {
+      "call": {
+        "id": "filing-summary",
+        "what": "a summary of NVIDIA's latest filing",
+        "usd": "2.00"
+      },
+      "book_before": {
+        "positions": [
+          [
+            "NVDAc",
+            "2"
+          ],
+          [
+            "TSLAc",
+            "0.5"
+          ],
+          [
+            "AAPLc",
+            "0.5"
+          ]
+        ],
+        "debt_usd": "370.05",
+        "cash_usd": "0.00",
+        "spent_this_week_usd": "20.05"
+      },
+      "decision": {
+        "amount_usd": "2.00",
+        "from_cash_usd": "0.00",
+        "borrow_usd": "2.00",
+        "lender_would_allow": true,
+        "health_now": {
+          "lender_view": "1.375",
+          "weekend_view": "1.322",
+          "floor": "1.30"
+        },
+        "as_of_utc": "2026-11-09T00:05:00Z",
+        "action": "ALLOW",
+        "reason": "Weekend health stays above the floor.",
+        "health_after": "1.314"
+      },
+      "paid_usd": "2.00",
+      "payment": {
+        "tx": "0xc3e4ed6ba23ea54d819a1d248eebb1911a660a2a664841b9239f23c52d7a6745",
+        "paid_raw": 2000000,
+        "block": 64978007,
+        "http": [
+          402,
+          200
+        ],
+        "response": {
+          "job": "filing-summary",
+          "paid_usd": "2.00",
+          "delivered": "2.00 USD of work",
+          "note": "stand-in seller on loopback"
+        }
+      },
+      "record": {
+        "tx": "0x5b5e445a03bb6c4ab08dd5ced0707a603996e73725636bcc298243549829eb2e",
+        "entry": 3,
+        "block": 64978016,
+        "digest": "0x7dc9c3a2ea755028134c937494d0b9ea6f74b1d9df36e5172d69bd8e78e1c4c7",
+        "preimage": "{\"book_before\": {\"cash_usd\": \"0.00\", \"debt_usd\": \"370.05\", \"spent_this_week_usd\": \"20.05\"}, \"call\": {\"id\": \"filing-summary\", \"usd\": \"2.00\", \"what\": \"a summary of NVIDIA's latest filing\"}, \"decision\": {\"action\": \"ALLOW\", \"amount_usd\": \"2.00\", \"as_of_utc\": \"2026-11-09T00:05:00Z\", \"borrow_usd\": \"2.00\", \"from_cash_usd\": \"0.00\", \"health_after\": \"1.314\", \"health_now\": {\"floor\": \"1.30\", \"lender_view\": \"1.375\", \"weekend_view\": \"1.322\"}, \"lender_would_allow\": true, \"reason\": \"Weekend health stays above the floor.\"}, \"payment_tx\": \"0xc3e4ed6ba23ea54d819a1d248eebb1911a660a2a664841b9239f23c52d7a6745\"}"
+      }
+    },
+    {
+      "call": {
+        "id": "research-report",
+        "what": "a research report on NVIDIA after earnings",
+        "usd": "12.00"
+      },
+      "book_before": {
+        "positions": [
+          [
+            "NVDAc",
+            "2"
+          ],
+          [
+            "TSLAc",
+            "0.5"
+          ],
+          [
+            "AAPLc",
+            "0.5"
+          ]
+        ],
+        "debt_usd": "372.05",
+        "cash_usd": "0.00",
+        "spent_this_week_usd": "22.05"
+      },
+      "decision": {
+        "amount_usd": "12.00",
+        "from_cash_usd": "0.00",
+        "borrow_usd": "12.00",
+        "lender_would_allow": true,
+        "health_now": {
+          "lender_view": "1.367",
+          "weekend_view": "1.314",
+          "floor": "1.30"
+        },
+        "as_of_utc": "2026-11-09T00:05:00Z",
+        "action": "CUT",
+        "allowed_usd": "4.26",
+        "reason": "Friday's lending price allows this spend. The weekend price does not. Spend at most 4.26 USDC now.",
+        "health_after": "1.300"
+      },
+      "paid_usd": "4.26",
+      "payment": {
+        "tx": "0xb701350cee420096d86738f5c64d233e0e959709b58eb45b4fe083c1736be4bc",
+        "paid_raw": 4260000,
+        "block": 64978026,
+        "http": [
+          402,
+          200
+        ],
+        "response": {
+          "job": "research-report",
+          "paid_usd": "4.26",
+          "delivered": "4.26 USD of work",
+          "note": "stand-in seller on loopback"
+        }
+      },
+      "record": {
+        "tx": "0xd506e82731b3788723883c95af18000b4bd071baf03bcd6821a760a711724611",
+        "entry": 4,
+        "block": 64978035,
+        "digest": "0x44bdf298232be139c3aa7001d660e613efd1038acd220e69d07ca2cd125c08a7",
+        "preimage": "{\"book_before\": {\"cash_usd\": \"0.00\", \"debt_usd\": \"372.05\", \"spent_this_week_usd\": \"22.05\"}, \"call\": {\"id\": \"research-report\", \"usd\": \"12.00\", \"what\": \"a research report on NVIDIA after earnings\"}, \"decision\": {\"action\": \"CUT\", \"allowed_usd\": \"4.26\", \"amount_usd\": \"12.00\", \"as_of_utc\": \"2026-11-09T00:05:00Z\", \"borrow_usd\": \"12.00\", \"from_cash_usd\": \"0.00\", \"health_after\": \"1.300\", \"health_now\": {\"floor\": \"1.30\", \"lender_view\": \"1.367\", \"weekend_view\": \"1.314\"}, \"lender_would_allow\": true, \"reason\": \"Friday's lending price allows this spend. The weekend price does not. Spend at most 4.26 USDC now.\"}, \"payment_tx\": \"0xb701350cee420096d86738f5c64d233e0e959709b58eb45b4fe083c1736be4bc\"}"
+      }
+    },
+    {
+      "call": {
+        "id": "chart-pack",
+        "what": "a chart pack for the report",
+        "usd": "3.00"
+      },
+      "book_before": {
+        "positions": [
+          [
+            "NVDAc",
+            "2"
+          ],
+          [
+            "TSLAc",
+            "0.5"
+          ],
+          [
+            "AAPLc",
+            "0.5"
+          ]
+        ],
+        "debt_usd": "376.31",
+        "cash_usd": "0.00",
+        "spent_this_week_usd": "26.31"
+      },
+      "decision": {
+        "amount_usd": "3.00",
+        "from_cash_usd": "0.00",
+        "borrow_usd": "3.00",
+        "lender_would_allow": true,
+        "health_now": {
+          "lender_view": "1.352",
+          "weekend_view": "1.300",
+          "floor": "1.30"
+        },
+        "as_of_utc": "2026-11-09T00:05:00Z",
+        "action": "REFUSE",
+        "reason": "No safe amount left this weekend."
+      },
+      "paid_usd": "0.00",
+      "record": {
+        "tx": "0x3a6b02475bfafc0cfb71905014092435622b914421b403cf5fe56b30541e4ebf",
+        "entry": 5,
+        "block": 64978044,
+        "digest": "0xe17f492517311d9cf9ebd847d5518f27109a57c2fd74fc702c73c585ec180f7c",
+        "preimage": "{\"book_before\": {\"cash_usd\": \"0.00\", \"debt_usd\": \"376.31\", \"spent_this_week_usd\": \"26.31\"}, \"call\": {\"id\": \"chart-pack\", \"usd\": \"3.00\", \"what\": \"a chart pack for the report\"}, \"decision\": {\"action\": \"REFUSE\", \"amount_usd\": \"3.00\", \"as_of_utc\": \"2026-11-09T00:05:00Z\", \"borrow_usd\": \"3.00\", \"from_cash_usd\": \"0.00\", \"health_now\": {\"floor\": \"1.30\", \"lender_view\": \"1.352\", \"weekend_view\": \"1.300\"}, \"lender_would_allow\": true, \"reason\": \"No safe amount left this weekend.\"}, \"payment_tx\": null}"
+      }
+    }
+  ],
+  "transactions": {
+    "price-check_payment": "0x2d6fa99dcc8d8f1093087a7d58a20a7e5afdf8538b3fa7f87ead01f3d5d18bf1",
+    "price-check_record": "0x2490e8ebea5dae049243d1137688d61d6d80f9f251b660783599d8e29456148c",
+    "filing-summary_payment": "0xc3e4ed6ba23ea54d819a1d248eebb1911a660a2a664841b9239f23c52d7a6745",
+    "filing-summary_record": "0x5b5e445a03bb6c4ab08dd5ced0707a603996e73725636bcc298243549829eb2e",
+    "research-report_payment": "0xb701350cee420096d86738f5c64d233e0e959709b58eb45b4fe083c1736be4bc",
+    "research-report_record": "0xd506e82731b3788723883c95af18000b4bd071baf03bcd6821a760a711724611",
+    "chart-pack_record": "0x3a6b02475bfafc0cfb71905014092435622b914421b403cf5fe56b30541e4ebf"
+  },
+  "after_reopen": {
+    "asked_usd": "17.05",
+    "paid_usd": "6.31",
+    "floor": "1.30",
+    "without_desk": {
+      "debt_usd": "387.05",
+      "health": "1.296"
+    },
+    "with_desk": {
+      "debt_usd": "376.31",
+      "health": "1.334"
+    },
+    "floor_breached_without_desk": true,
+    "floor_breached_with_desk": false
+  },
+  "wallet_test_usdc_raw": {
+    "before": 19950000,
+    "after": 13640000
+  },
+  "checks": {
+    "paid_exactly_what_the_desk_allowed": true,
+    "refused_call_paid_nothing": true,
+    "every_decision_recorded": true
+  },
+  "labels": [
+    "testnet only",
+    "historical replay prices",
+    "demo book after $20 already spent",
+    "the loan is simulated",
+    "stand-in sellers on loopback",
+    "no trades are placed"
+  ],
+  "explorer": {
+    "desk_wallet": "https://base-sepolia.blockscout.com/address/0xFFF475A9cC3c552483612D2699DE26114F8DD7BC",
+    "spend_record_contract": "https://base-sepolia.blockscout.com/address/0x123c296e78942074bb78fa3fcd50244a46a92128",
+    "price-check_payment": "https://base-sepolia.blockscout.com/tx/0x2d6fa99dcc8d8f1093087a7d58a20a7e5afdf8538b3fa7f87ead01f3d5d18bf1",
+    "price-check_record": "https://base-sepolia.blockscout.com/tx/0x2490e8ebea5dae049243d1137688d61d6d80f9f251b660783599d8e29456148c",
+    "filing-summary_payment": "https://base-sepolia.blockscout.com/tx/0xc3e4ed6ba23ea54d819a1d248eebb1911a660a2a664841b9239f23c52d7a6745",
+    "filing-summary_record": "https://base-sepolia.blockscout.com/tx/0x5b5e445a03bb6c4ab08dd5ced0707a603996e73725636bcc298243549829eb2e",
+    "research-report_payment": "https://base-sepolia.blockscout.com/tx/0xb701350cee420096d86738f5c64d233e0e959709b58eb45b4fe083c1736be4bc",
+    "research-report_record": "https://base-sepolia.blockscout.com/tx/0xd506e82731b3788723883c95af18000b4bd071baf03bcd6821a760a711724611",
+    "chart-pack_record": "https://base-sepolia.blockscout.com/tx/0x3a6b02475bfafc0cfb71905014092435622b914421b403cf5fe56b30541e4ebf"
+  }
+}
