@@ -92,6 +92,30 @@ class CrashTest(unittest.TestCase):
                 self.assertLessEqual(len(self.chain.records), 1)
         print(f"price check runner: {steps} crash points")
 
+    def run_price_check(self):
+        key = lambda a: SimpleNamespace(address=a)  # noqa: E731
+        with self.chain.patched(self.tmp):
+            return run_public.run("offline", key(DESK), key(SELLER), self.state, True)
+
+    def test_saved_contract_is_not_deployed_again_when_the_chain_does_not_show_it(self):
+        self.chain.stop_when = lambda p: p == "after replace" and "deploy_tx" in self.state.read_text()
+        with self.assertRaises(Crash):
+            self.run_price_check()
+        self.chain.code = "0x"
+        with self.assertRaises((Exception, SystemExit)) as caught:
+            self.run_price_check()
+        self.assertEqual(self.chain.deploys, 1)
+        self.assertIn("Stopping", str(caught.exception))
+
+    def test_price_check_seller_cannot_claim_an_older_payment(self):
+        first = self.run_agent()
+        self.state = self.tmp / "check.json"
+        self.chain.claim = first["transactions"]["price-check_payment"]
+        with self.assertRaises(Exception) as caught:
+            self.run_price_check()
+        self.assertIn("Stopping", str(caught.exception))
+        self.assertNotIn("quote", self.state.read_text())
+
     def test_lost_payment_response_is_found_on_chain(self):
         self.chain.stop_when = lambda point: point == "after cast send" and len(self.chain.payments) == 2
         with self.assertRaises(Exception):
@@ -230,18 +254,31 @@ class CrashTest(unittest.TestCase):
             headers_sent.extend(headers.values())
             raise ValueError("bad answer: " + headers[x402.HEADER_SIGNATURE])
 
-        for n, seller in enumerate((echo, broken)):
+        def named(url, headers=None):
+            if not headers:
+                return real(url)
+            headers_sent.extend(headers.values())
+            paid = {"success": True, "transaction": headers[x402.HEADER_SIGNATURE]}
+            return 200, b"{}", {x402.HEADER_RESPONSE: x402.encode_header(paid)}
+
+        def no_receipt(rpc, tx, timeout=90):  # the real error, without its 90 second wait
+            raise RuntimeError(f"No receipt for {tx}.")
+
+        sellers = (echo, broken, named)
+        cases = [(m, r, s) for m, r in ((run_agent, self.run_agent), (run_public, self.run_price_check)) for s in sellers]
+        for n, (module, run, seller) in enumerate(cases):
             self.state = self.tmp / f"echo-{n}.json"
-            with self.subTest(seller=seller.__name__), mock.patch.object(run_agent, "_http_get", seller):
+            with (self.subTest(module=module.__name__, seller=seller.__name__),
+                  mock.patch.object(module, "_http_get", seller), mock.patch.object(module, "wait_receipt", no_receipt)):
                 try:
-                    self.run_agent()
+                    run()
                     shown = None
                 except Exception as exc:
                     shown = "".join(traceback.format_exception(exc))
-            self.assertIsNotNone(shown, "the run should stop")
-            self.assertTrue(headers_sent)
-            for header in headers_sent:
-                self.assertNotIn(header, shown + self.state.read_text())
+                self.assertIsNotNone(shown, "the run should stop")
+                self.assertTrue(headers_sent)
+                for header in headers_sent:
+                    self.assertFalse(header in shown + self.state.read_text(), f"{seller.__name__}: signed payment shown or saved")
 
 
 if __name__ == "__main__":

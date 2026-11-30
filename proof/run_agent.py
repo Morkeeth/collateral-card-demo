@@ -31,7 +31,7 @@ from collateral_card.desk import DEMO_LIMITS, weekend_powers  # noqa: E402
 from progress import (LOCK_DIR, NEW, check_new_receipt, open_progress, run_mode, wallet_lock,  # noqa: E402
                       write_receipt)
 from run_public import (ACTIONS, CHAIN_ID, KEY_FILE, PUBLIC_RPC, SELLER_FILE, USDC, Key, block_number,  # noqa: E402
-                        block_time, call, cast, deploy, eth_balance, new_payment, quote_server,
+                        NONCE_USED_EVENT, block_time, call, cast, check_paid, deploy, eth_balance, new_payment, quote_server,
                         require_sepolia, send, sign_payment,
                         uint, wait_receipt)
 
@@ -39,9 +39,7 @@ ROOT = Path(__file__).resolve().parents[1]
 EXPLORER = "https://base-sepolia.blockscout.com"
 NETWORK = f"eip155:{CHAIN_ID}"
 DEPLOYED_LOG = json.loads((ROOT / "demo/public-sepolia-state.json").read_text())["StockDeskLog"]
-TRANSFER_TOPIC = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef"
 ZERO32 = "0x" + "00" * 32
-NONCE_USED_EVENT = "0x98de503528ee59b575ef0c0a2576a82497bfc029a5685b209e9ec333479b10a5"  # AuthorizationUsed
 RECORD_EVENT = "0x819678777f6a253e8af159d5ebe8f1fe513bb25d489d30d89c4ca9f55027ad25"  # SpendDecision
 LOG_BLOCKS = 2000  # blocks per event search; the public RPC limits the range
 
@@ -130,19 +128,6 @@ def find_receipt(rpc, what, tx, address, topics, from_block):
     return receipt
 
 
-def check_paid(receipt, unsigned):
-    """This transaction used this payment's nonce and moved exactly its amount, or the run stops."""
-    logs = [e for e in receipt["logs"] if e["address"].lower() == USDC.lower()]
-    used = any(e["topics"][0] == NONCE_USED_EVENT and int(e["topics"][1], 16) == int(unsigned["from"], 16)
-               and e["topics"][2].lower() == unsigned["nonce"].lower() for e in logs)
-    moved = sum(int(e["data"], 16) for e in logs
-                if e["topics"][0] == TRANSFER_TOPIC and int(e["topics"][1], 16) == int(unsigned["from"], 16)
-                and int(e["topics"][2], 16) == int(unsigned["to"], 16))
-    if int(receipt["status"], 16) != 1 or not used or moved != int(unsigned["value"]):
-        raise agent.Unresolved(f"Transaction {receipt['transactionHash']} is not the exact payment that was started. Stopping.")
-    return {"tx": receipt["transactionHash"], "paid_raw": moved, "block": int(receipt["blockNumber"], 16)}
-
-
 def make_pay(rpc, desk, seller, quote_url, job_url):
     def pay(c, usd, begin):
         allowed_raw = agent.to_raw(usd)
@@ -160,12 +145,13 @@ def make_pay(rpc, desk, seller, quote_url, job_url):
             settled = x402.decode_header(_header(headers, x402.HEADER_RESPONSE) or "e30=")
             ok, tx = status == 200 and settled.get("success") is True, settled.get("transaction")
             response = json.loads(body) if ok else None
+            receipt = wait_receipt(rpc, tx) if ok else None  # its error would repeat the seller's text
         except Exception:  # the seller's text could repeat the signed payment, so it is never shown
             ok = False
         if not ok:
             raise agent.Unresolved(f"No usable answer for the paid call {c.id}. It may have been paid. Stopping. "
                                    "Run again with the same --state to check the chain.")
-        return {**check_paid(wait_receipt(rpc, tx), unsigned), "http": [402, status], "response": response}
+        return {**check_paid(receipt, unsigned), "http": [402, status], "response": response}
     return pay
 
 

@@ -37,7 +37,7 @@ class Chain:
         self.usdc, self.points, self.stop_at = 100_000_000, 0, None
         self.chain_id, self.skip_settlement = run_agent.CHAIN_ID, False
         self.stop_when, self.signatures, self.deploys = lambda point: False, [], 0
-        self.lag, self.short, self.held, self.claim = 0, 0, [], None
+        self.lag, self.short, self.held, self.claim, self.code = 0, 0, [], None, "0x01"
 
     def at(self, point):
         self.points += 1
@@ -63,7 +63,7 @@ class Chain:
         if method == "eth_chainId":
             return hex(self.chain_id)
         if method == "eth_getCode":
-            return "0x01"
+            return self.code
         if method == "eth_getBalance":
             return hex(10**18)
         if method == "eth_blockNumber":

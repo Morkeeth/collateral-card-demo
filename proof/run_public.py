@@ -45,6 +45,8 @@ SELLER_FILE = Path(os.environ.get("BASE_DESK_SELLER_FILE", SECRETS / "base-desk-
 ARTIFACT = json.loads((ROOT / "contracts/StockDeskLog.json").read_text())
 WEEKEND, AS_OF, STORY_SPEND = "2026-11-06", "2026-11-09T00:05:00Z", "40.00"
 ACTIONS = {"ALLOW": 1, "CUT": 2, "REFUSE": 3}
+TRANSFER_TOPIC = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef"
+NONCE_USED_EVENT = "0x98de503528ee59b575ef0c0a2576a82497bfc029a5685b209e9ec333479b10a5"  # AuthorizationUsed
 MIN_GAS_WEI = 10**14  # 0.0001 ETH; three transactions use far less at Base Sepolia gas prices
 
 
@@ -189,6 +191,19 @@ def sign_payment(key, required, message):
             "payload": {"signature": sig, "authorization": message}}
 
 
+def check_paid(receipt, unsigned):
+    """This transaction used this payment's nonce and moved exactly its amount, or the run stops."""
+    logs = [e for e in receipt["logs"] if e["address"].lower() == USDC.lower()]
+    used = any(e["topics"][0] == NONCE_USED_EVENT and int(e["topics"][1], 16) == int(unsigned["from"], 16)
+               and e["topics"][2].lower() == unsigned["nonce"].lower() for e in logs)
+    moved = sum(int(e["data"], 16) for e in logs
+                if e["topics"][0] == TRANSFER_TOPIC and int(e["topics"][1], 16) == int(unsigned["from"], 16)
+                and int(e["topics"][2], 16) == int(unsigned["to"], 16))
+    if int(receipt["status"], 16) != 1 or not used or moved != int(unsigned["value"]):
+        raise agent.Unresolved(f"Transaction {receipt['transactionHash']} is not the exact payment that was started. Stopping.")
+    return {"tx": receipt["transactionHash"], "paid_raw": moved, "block": int(receipt["blockNumber"], 16)}
+
+
 def quote_server(rpc, relayer, terms):
     """Loopback x402 seller. Settlement is sent by the desk wallet acting as relayer and pays the seller."""
     body = json.dumps(weekend_quote(*DEMO_REQUEST)).encode()
@@ -295,7 +310,9 @@ def run_steps(rpc, desk, seller, state, save, public, state_path):
     # 1. The public spend record, deployed once.
     state.setdefault("StockDeskLog", None)
     log = state.get("StockDeskLog")
-    if log and _rpc(rpc, "eth_getCode", [log, "latest"]) not in ("0x", None):
+    if log:
+        if _rpc(rpc, "eth_getCode", [log, "latest"]) in ("0x", None):
+            raise SystemExit(f"The chain does not show the saved contract {log}. Stopping, and not deploying another.")
         txs["deploy"], deployed = state.get("deploy_tx"), REUSED
     else:
         begin("contract deployment")
@@ -323,16 +340,23 @@ def run_steps(rpc, desk, seller, state, save, public, state_path):
         message = new_payment(rpc, desk, required)
         begin("payment", unsigned=message)
         headers = {x402.HEADER_SIGNATURE: x402.encode_header(sign_payment(desk, required, message))}
-        paid, quote_body, paid_headers = _http_get(url, headers)
-        settled = x402.decode_header(_header(paid_headers, x402.HEADER_RESPONSE))
-        if paid != 200 or not settled.get("success"):
-            raise RuntimeError(f"Paid check failed ({paid}): {settled.get('errorReason')}")
-        txs["payment"] = settled["transaction"]
+        try:
+            paid, quote_body, paid_headers = _http_get(url, headers)
+            settled = x402.decode_header(_header(paid_headers, x402.HEADER_RESPONSE))
+            ok = paid == 200 and settled.get("success") is True
+            quote = json.loads(quote_body) if ok else None
+            payment_receipt = wait_receipt(rpc, settled["transaction"]) if ok else None
+        except Exception:  # the seller's text could repeat the signed payment, so it is never shown
+            ok = False
+        if not ok:
+            raise agent.Unresolved("No usable answer for the paid price check. It may have been paid. "
+                                   "Check it on chain. Stopping.")
+        txs["payment"] = check_paid(payment_receipt, message)["tx"]
         if public:
-            state["payment"] = {"tx": txs["payment"], "quote": json.loads(quote_body)}
+            state["payment"] = {"tx": txs["payment"], "quote": quote}
             del state["sending"]
             save()
-        pay_block = int(wait_receipt(rpc, txs["payment"])["blockNumber"], 16)
+        pay_block = int(payment_receipt["blockNumber"], 16)
         buyer1, seller1 = usdc(desk.address, pay_block), usdc(seller.address, pay_block)
         retry, _, retry_headers = _http_get(url, headers)
         retry_reason = x402.decode_header(_header(retry_headers, x402.HEADER_RESPONSE) or "e30=").get("errorReason")
@@ -341,7 +365,6 @@ def run_steps(rpc, desk, seller, state, save, public, state_path):
     finally:
         server.shutdown()
         server.server_close()
-    quote = json.loads(quote_body)
 
     # 3. The desk's decision for the story spend, recorded on chain with the payment it relied on.
     decision = check_spend(DEMO_BOOK, DEMO_LIMITS, WEEKEND, AS_OF, STORY_SPEND)
