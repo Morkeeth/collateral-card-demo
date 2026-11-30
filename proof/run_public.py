@@ -24,7 +24,7 @@ import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from collateral_card import x402  # noqa: E402
+from collateral_card import agent, x402  # noqa: E402
 from collateral_card.demo import X402_AMOUNT, _free_port, _header, _http_get, _rpc  # noqa: E402
 from collateral_card.desk import DEMO_BOOK, DEMO_LIMITS, check_spend  # noqa: E402
 from collateral_card.paid_quote import DEMO_REQUEST, weekend_quote  # noqa: E402
@@ -283,6 +283,7 @@ def run(rpc, desk, seller, state_path, public):
         buyer0, seller0 = usdc(desk.address, start), usdc(seller.address, start)
         challenge, _, challenge_headers = _http_get(url)
         required = x402.decode_header(_header(challenge_headers, x402.HEADER_REQUIRED))
+        agent.check_challenge(required, X402_AMOUNT, USDC, f"eip155:{CHAIN_ID}", seller.address)  # before signing
         headers = {x402.HEADER_SIGNATURE: x402.encode_header(sign_payment(rpc, desk, required))}
         paid, quote_body, paid_headers = _http_get(url, headers)
         settled = x402.decode_header(_header(paid_headers, x402.HEADER_RESPONSE))

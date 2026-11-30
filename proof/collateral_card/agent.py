@@ -2,8 +2,7 @@
 
 The agent has a plan of paid x402 calls. Before each one it asks the desk (check_spend). It
 skips a refused call. For an allowed or cut call it asks the seller for exactly the amount the
-desk allowed, and it signs a payment only if the seller's 402 challenge asks for no more than
-that. After each paid call it carries the book forward: cash pays first, the rest is borrowed.
+desk allowed, and it signs a payment only if the seller's 402 challenge asks for exactly that. After each paid call it carries the book forward: cash pays first, the rest is borrowed.
 
 The chain is reached only through the `pay` and `record` functions passed in, so the same loop
 runs in tests, on a local fork and on public Base Sepolia (proof/run_agent.py).
@@ -39,7 +38,7 @@ PLAN = (
 
 
 class OverPayment(Exception):
-    """The seller asked for more than the desk allowed. The agent does not sign."""
+    """The payment terms or amount are not exactly what the desk allowed."""
 
 
 def to_raw(usd):
@@ -54,15 +53,15 @@ def pay_amount(decision):
 
 
 def check_challenge(required, allowed_raw, asset, network, pay_to):
-    """The guard before signing. The 402 challenge must be for no more than the desk allowed."""
+    """The guard before signing. The 402 challenge must be for exactly what the desk allowed."""
     accepted = required["accepts"][0]
     if accepted["asset"].lower() != asset.lower() or accepted["network"] != network:
         raise OverPayment(f"Seller asked for {accepted['network']} {accepted['asset']}, not test USDC on Base Sepolia.")
     if accepted["payTo"].lower() != pay_to.lower():
         raise OverPayment("Seller's pay-to address is not the expected seller.")
-    if int(accepted["amount"]) > allowed_raw:
-        raise OverPayment(f"Seller asked for {int(accepted['amount'])} raw, the desk allowed {allowed_raw}.")
-    return int(accepted["amount"])
+    if str(accepted["amount"]) != str(allowed_raw):
+        raise OverPayment(f"Seller's price is not exactly the {allowed_raw} raw the desk allowed. Nothing was signed.")
+    return allowed_raw
 
 
 def after_spend(book, paid_usd):
