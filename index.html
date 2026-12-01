@@ -27,7 +27,7 @@
         <p class="ask-request" data-testid="agent-request"><span id="ask-when">Before the lending price reopens</span>, the agent asks to spend <b class="num" id="ask-amount"></b><span id="ask-split"></span>.</p>
         <div class="answers">
           <div class="answer" data-testid="lender-answer">
-            <p class="answer-who">The lender, at the last saved Friday feed update</p>
+            <p class="answer-who">Owner limit at the last saved Friday feed update</p>
             <p class="answer-says"><b id="ask-lender-word"></b> <span class="num" id="ask-lender"></span></p>
           </div>
           <div class="answer answer-desk" data-testid="decision">
@@ -56,7 +56,7 @@
       <p class="section-note">The agent made four spending requests and three payments. One request was refused. It asked the desk before each payment, paid only what the desk allowed in test USDC, and recorded each decision on chain. The requests add up to $17.05, and the payments add up to 6.31 test USDC. The research report payment went to a stand-in seller. The agent starts from the demo book, after $20 was already spent that weekend.</p>
       <ol class="desk-checks agent-steps" id="agent-steps"></ol>
       <p class="agent-summary" id="agent-summary" role="status">Loading the agent run…</p>
-      <p class="quote-provenance">Public Base Sepolia. Prices: the recorded 6 November weekend. One testnet wallet pays, settles and records. The sellers are stand-ins on the agent's machine; the payments are real test USDC. The loan is simulated. This run was made before the payment fixes of 30 November 2026. The fixed code did not make this receipt and has not made a public run. On the saved prices, it gives the same decisions and amounts. <a href="evidence.html#known-problems">Known problems</a> · <a href="demo/agent-sepolia.json">Run receipt</a>. The payment runners are experimental and not for use.</p>
+      <p class="quote-provenance">Public Base Sepolia. Prices: the recorded 6 November weekend. In the code, one testnet wallet pays, settles and records. The sellers are stand-ins on the agent's machine; the payments are real test USDC. The loan is simulated. This run was made before the payment fixes of 30 November 2026. The fixed code did not make this receipt, and no public run by it is saved here. On the saved prices, the desk code gives the same four decisions. <a href="evidence.html#known-problems">Known problems</a> · <a href="demo/agent-sepolia.json">Run receipt</a>. The payment runners are experimental and not for use.</p>
     </section>
 
     <section class="live" id="live" data-testid="live" data-state="loading" aria-labelledby="live-heading">
@@ -68,7 +68,7 @@
           <tbody id="live-rows"></tbody>
         </table>
       </div>
-      <p class="quote-provenance"><span id="live-source"></span> Pool price now: the spot price of the same Base pools the replay uses, not an hourly close. Lending price: the Chainlink feed this replay uses as the lending price. Read only. The desk answer above still uses the saved weekends.</p>
+      <p class="quote-provenance"><span id="live-source"></span> Pool price now: the spot price of the Base pools the replay uses from 23 October, not an hourly close. Lending price: the Chainlink feed this replay uses as the lending price. Read only. The desk answer above still uses the saved weekends.</p>
     </section>
 
     <section class="weekends" data-testid="weekends" aria-labelledby="weekends-heading">
@@ -80,12 +80,12 @@
           <tbody id="weekends-rows"></tbody>
         </table>
       </div>
-      <p class="quote-provenance">Historical replay. Each weekend is decided at its last closed Sunday candle, before the lending price reopens. In-sample: the 0.71 point error band was fitted on these same weekends. Demo book, not a real wallet. Your amount stays in this page. <a href="demo/desk-weekends.json">Saved weekends</a></p>
+      <p class="quote-provenance">Historical replay. Each weekend is decided at its last closed Sunday candle, before the lending price reopens. In-sample: the 0.71 point error band was fitted on these same weekends. Lender yes or no means the owner's 1.30 health limit, checked at the lender's price. No real lender was asked. Demo book, not a real wallet. Your amount stays in this page. <a href="demo/desk-weekends.json">Saved weekends</a></p>
     </section>
 
     <section class="desk" data-testid="desk" aria-labelledby="desk-heading">
       <h2 id="desk-heading">The agent's desk before the reopen</h2>
-      <p class="section-note">Each position at both prices. The desk checks the owner's limits at the closed Base pool candle, minus the forecast error band.</p>
+      <p class="section-note">Each position at both prices. The desk checks the owner's health limit at the closed Base pool candle, minus the forecast error band.</p>
       <p id="desk-status" role="status">Loading desk receipt…</p>
       <div id="desk-result" hidden>
         <p id="desk-observation" class="desk-observation"></p>
@@ -107,14 +107,14 @@
         <p class="quote-provenance">Historical replay of the 6 November weekend. Demo book, not a real wallet. The desk places no trades.</p>
         <h3 id="onchain-heading">The same 40 USDC decision on public Base Sepolia</h3>
         <ol class="desk-checks onchain-steps" data-testid="onchain">
-          <li>The desk wallet deployed its spend record, a contract only the desk can write to. <a href="https://base-sepolia.blockscout.com/tx/0x432a35d82a008b510d21a2586bca0faa1cfc0574c11ab7f2b746c3ee898ab385">Deployment</a></li>
+          <li>The desk wallet deployed its spend record. In the saved source, only the desk can write to it. <a href="https://base-sepolia.blockscout.com/tx/0x432a35d82a008b510d21a2586bca0faa1cfc0574c11ab7f2b746c3ee898ab385">Deployment</a></li>
           <li>It paid <strong>0.05 test USDC</strong> for the weekend price check. <a href="https://base-sepolia.blockscout.com/tx/0x17e720bc2436cde2f4162902da4382e97202644ff009b1686b3817dc3bcea7bf">Payment</a></li>
-          <li>It recorded <b>CUT</b>: 40.00 asked, 26.31 allowed, with the payment and a digest of the quote. <a href="https://base-sepolia.blockscout.com/tx/0xccbaea0f7e4c435a83d0ef4afadf6f6023c8c9b233f0dc686dbebf4418766f49">Recorded decision</a></li>
+          <li>It recorded <b>CUT</b>: 40.00 asked, 26.31 allowed, with the payment and a digest that covers the decision, payment and quote. <a href="https://base-sepolia.blockscout.com/tx/0xccbaea0f7e4c435a83d0ef4afadf6f6023c8c9b233f0dc686dbebf4418766f49">Recorded decision</a></li>
         </ol>
         <p class="quote-provenance">Testnet only. Prices are historical replays and the loan is simulated. <a href="evidence.html">How to check each step</a></p>
         <div class="judge-links">
           <a href="demo/desk.json">Desk receipt</a>
-          <a href="#paid-quote-heading">The price check it reads</a>
+          <a href="#paid-quote-heading">A saved price check</a>
         </div>
       </div>
     </section>
@@ -143,7 +143,7 @@
               <dd id="quote-gap"></dd>
             </div>
           </dl>
-          <p class="quote-provenance">Historical prices. Payment settled on public Base Sepolia in test USDC (<a href="https://base-sepolia.blockscout.com/tx/0x17e720bc2436cde2f4162902da4382e97202644ff009b1686b3817dc3bcea7bf">transaction</a>). Only the saved local copy proves that using the same payment again was refused, with no second debit.</p>
+          <p class="quote-provenance">Historical prices. The response above is from a saved local run. A different payment of 0.05 test USDC settled on public Base Sepolia (<a href="https://base-sepolia.blockscout.com/tx/0x17e720bc2436cde2f4162902da4382e97202644ff009b1686b3817dc3bcea7bf">transaction</a>). In that separate local run, reusing that run's own payment was refused, with no second debit. This does not prove that reusing the public payment was refused.</p>
           <div class="judge-links">
             <a href="demo/paid-quote.json">Local copy receipt</a>
             <a href="proof/backtest-observations.csv">Price observations</a>
