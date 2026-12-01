@@ -36,7 +36,7 @@
   demo.addEventListener("toggle", async () => {
     if (!demo.open || !result.hidden || loading) return;
     loading = true;
-    status.textContent = "Loading checkout receipt…";
+    status.textContent = "Loading saved price quote…";
     try {
       const response = await fetch("demo/paid-quote.json");
       if (!response.ok) throw new Error("Receipt unavailable");

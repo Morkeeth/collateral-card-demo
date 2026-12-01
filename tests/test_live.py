@@ -145,7 +145,7 @@ class LivePageTest(unittest.TestCase):
     def test_open_market_is_labelled(self):
         page, _, _ = self.open("open")
         self.assertEqual(page.get_attribute("#live", "data-state"), "open")
-        self.assertIn("Latest lending feed update was within the last hour.", page.inner_text("#live-state"))
+        self.assertEqual("Latest lending feed update was within the last hour.", page.inner_text("#live-state"))
         page.close()
 
     def test_falls_back_then_fails_visibly(self):

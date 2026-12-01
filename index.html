@@ -43,7 +43,7 @@
         <a href="#live-heading">This weekend, live</a>
         <a href="#weekends-heading">All eight weekends</a>
         <a href="#desk-heading">Open the desk</a>
-        <a href="#paid-quote-heading">Open the paid quote</a>
+        <a href="#paid-quote-heading">View the saved price quote</a>
         <a href="#earned-heading">Compare the two loans</a>
         <a class="rule-link" href="#attack-heading">Test the rule</a>
         <a href="#limits-heading">Replay limits</a>
@@ -124,7 +124,7 @@
       <p class="section-note">A dated comparison of the frozen Aave price and the last closed Base pool candle.</p>
       <details id="quote-demo">
         <summary>Open the recorded paid response <span>0.05 test USDC</span></summary>
-        <p id="quote-status" role="status">Loading checkout receipt…</p>
+        <p id="quote-status" role="status">Loading saved price quote…</p>
         <div id="quote-result" hidden>
           <p id="quote-observation"></p>
           <dl class="quote-prices">
@@ -143,7 +143,7 @@
               <dd id="quote-gap"></dd>
             </div>
           </dl>
-          <p class="quote-provenance">Historical prices. Payment settled on public Base Sepolia in test USDC (<a href="https://base-sepolia.blockscout.com/tx/0x17e720bc2436cde2f4162902da4382e97202644ff009b1686b3817dc3bcea7bf">transaction</a>). In the local copy run, reusing the same authorization caused no second debit.</p>
+          <p class="quote-provenance">Historical prices. Payment settled on public Base Sepolia in test USDC (<a href="https://base-sepolia.blockscout.com/tx/0x17e720bc2436cde2f4162902da4382e97202644ff009b1686b3817dc3bcea7bf">transaction</a>). Only the saved local copy proves that using the same payment again was refused, with no second debit.</p>
           <div class="judge-links">
             <a href="demo/paid-quote.json">Local copy receipt</a>
             <a href="proof/backtest-observations.csv">Price observations</a>
@@ -365,7 +365,7 @@
       <p>The saved loan results came from a local Base mainnet fork with a replayed reopen. The page independently calculates rule outcomes from recorded prices.</p>
       <p>The collateral token and price feed are stand-ins.</p>
       <p>Whether an agent wallet can hold real NVDAc is unverified.</p>
-      <p>The checkout and the desk's spend record ran on public Base Sepolia with test USDC. The saved loan trials ran on a separate local Base mainnet fork.</p>
+      <p>The price check payment and the desk's spend record ran on public Base Sepolia with test USDC. The saved loan trials ran on a separate local Base mainnet fork.</p>
       <p>All 518 payments came from one stand-in buyer. The endpoint returned an acknowledgment and delivered no forecast. Customer demand and repayment economics remain untested. The fork supplied the gas.</p>
       <p>The fork receipt has no repay time. The chart draws the repay when the forecast reads its last Sunday price.</p>
       <p>The chart plots candle closes at their opening times. The last plotted candle closes after the oracle reopens. The forecast uses the earlier Sunday close.</p>

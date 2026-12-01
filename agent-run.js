@@ -37,7 +37,7 @@
       }
       const a = r.after_reopen;
       document.getElementById("agent-summary").textContent =
-        `Asked $${a.asked_usd}, paid $${a.paid_usd}. When the lending price reopened, paying every ask would have left health ${a.without_desk.health}, ${a.floor_breached_without_desk ? "under" : "above"} the ${a.floor} floor. What the desk paid left ${a.with_desk.health}.`;
+        `Asked $${a.asked_usd}, paid $${a.paid_usd} in test USDC. When the lending price reopened, paying every ask would have left health ${a.without_desk.health}, ${a.floor_breached_without_desk ? "under" : "above"} the ${a.floor} floor. What the desk paid left ${a.with_desk.health}.`;
       box.dataset.state = "ready";
     })
     .catch(() => {

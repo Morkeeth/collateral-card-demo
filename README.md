@@ -46,14 +46,14 @@ curl -s "http://127.0.0.1:8851/desk/spend?usd=40"
 
 The lender would say yes. The desk says spend at most 26.31.
 
-**2. The desk pays for the weekend price it used.** The price check is an x402 endpoint. The first request gets HTTP 402. The desk signs a 0.05 test USDC authorization, retries and gets the dated quote with HTTP 200. Sending the same authorization again gets 402 with "authorization already used". These three HTTP answers happened on our machine and are saved in the public run receipt (`demo/public-sepolia.json`) under `paid_check`. Only the payment itself is on chain (step 4).
+**2. The desk pays for the weekend price it used.** The price check is an x402 endpoint. Our archive of the public run (`demo/public-sepolia.json`, under `paid_check`) records three answers from our own seller: 402, then 200 after the desk signed a 0.05 test USDC payment, then 402 when the same payment was sent again. The explorer links cannot confirm the seller's answers. Only the [saved local copy](demo/paid-quote.json) proves that using the same payment again was refused. On public Base Sepolia, only the payment itself is on chain (step 4).
 
 **3. The spend record exists on Base Sepolia.** The desk wallet deployed `StockDeskLog`, a contract that only the desk wallet can write to. It records decisions and never trades.
 
 - Desk wallet: [0xFFF4...D7BC](https://base-sepolia.blockscout.com/address/0xFFF475A9cC3c552483612D2699DE26114F8DD7BC). This is a fresh testnet-only key. This walkthrough covers its first three transactions, shown below. Its next seven are from [the agent run](#the-agent-run-on-base-sepolia). Its page also lists the incoming faucet transfers.
 - [Contract deployment](https://base-sepolia.blockscout.com/tx/0x432a35d82a008b510d21a2586bca0faa1cfc0574c11ab7f2b746c3ee898ab385) of [StockDeskLog at 0x123c...2128](https://base-sepolia.blockscout.com/address/0x123c296e78942074bb78fa3fcd50244a46a92128). Source: [contracts/StockDeskLog.sol](contracts/StockDeskLog.sol).
 
-**4. The payment is on chain.** [Test USDC payment](https://base-sepolia.blockscout.com/tx/0x17e720bc2436cde2f4162902da4382e97202644ff009b1686b3817dc3bcea7bf): the desk wallet sends exactly 0.05 Circle test USDC (`0x036C...CF7e`) to the price-check seller `0xCed7...c67B` through `transferWithAuthorization`. The repeat refusal in step 2 can be checked at the token contract: the authorization nonce is marked used.
+**4. The payment is on chain.** [Test USDC payment](https://base-sepolia.blockscout.com/tx/0x17e720bc2436cde2f4162902da4382e97202644ff009b1686b3817dc3bcea7bf): the desk wallet sends exactly 0.05 Circle test USDC (`0x036C...CF7e`) to the price-check seller `0xCed7...c67B` through `transferWithAuthorization`. The command below shows that the token contract marked this payment as used. It does not prove that the seller refused a repeat.
 
 ```sh
 cast call 0x036CbD53842c5426634e7929541eC2318f3dCF7e "authorizationState(address,bytes32)(bool)" \
@@ -143,13 +143,13 @@ The command rebuilds the forecast from the retained oracle rounds and DEX candle
 
 **Open the [public demo](https://morkeeth.github.io/collateral-card-demo/).** The demo requires no wallet or account. Built for Base Stocks Maxxing, Agentic Stock Finance track.
 
-## Try the paid price check
+## View the saved price quote
 
-A buyer gets the last frozen NVDAc Aave price and the closed Base pool candle with their UTC timestamps and percentage gap. The saved receipt below shows the HTTP challenge, the test USDC payment and the refused repeat payment on a local copy of Base Sepolia. Judges do not need to run it again.
+A buyer gets the last frozen NVDAc Aave price and the closed Base pool candle with their UTC timestamps and percentage gap. The saved receipt below shows the HTTP challenge, the test USDC payment and the refused repeat payment on a local copy of Base Sepolia. It is the only proof that using the same payment again was refused. Judges do not need to run it again.
 
 The local copy used public read-only Base Sepolia RPC and local development accounts. The prices are historical Base mainnet observations. [Fork run receipt](demo/paid-quote.json)
 
-On public Base Sepolia, the desk settled a 0.05 test USDC price check, refused the repeat payment, and recorded a decision to cut a simulated $40.00 spend to $26.31. [Contract deployment](https://base-sepolia.blockscout.com/tx/0x432a35d82a008b510d21a2586bca0faa1cfc0574c11ab7f2b746c3ee898ab385) · [Test USDC payment](https://base-sepolia.blockscout.com/tx/0x17e720bc2436cde2f4162902da4382e97202644ff009b1686b3817dc3bcea7bf) · [Recorded spend decision](https://base-sepolia.blockscout.com/tx/0xccbaea0f7e4c435a83d0ef4afadf6f6023c8c9b233f0dc686dbebf4418766f49) · Public run receipt: `demo/public-sepolia.json`
+On public Base Sepolia, the desk settled a 0.05 test USDC price check and recorded a decision to cut a simulated $40.00 spend to $26.31. [Contract deployment](https://base-sepolia.blockscout.com/tx/0x432a35d82a008b510d21a2586bca0faa1cfc0574c11ab7f2b746c3ee898ab385) · [Test USDC payment](https://base-sepolia.blockscout.com/tx/0x17e720bc2436cde2f4162902da4382e97202644ff009b1686b3817dc3bcea7bf) · [Recorded spend decision](https://base-sepolia.blockscout.com/tx/0xccbaea0f7e4c435a83d0ef4afadf6f6023c8c9b233f0dc686dbebf4418766f49)
 
 ## Simulated payment replay
 
