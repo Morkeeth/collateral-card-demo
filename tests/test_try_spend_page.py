@@ -31,21 +31,23 @@ CASES = (("2026-11-06", "40"), ("2026-11-06", "20"), ("2026-11-06", "26.32"), ("
          ("2026-11-06", "50.01"), ("2026-10-16", "45"), ("2026-09-25", "0.01"),
          ("2026-09-25", "50.00"), ("2026-09-25", "50.01"), ("2026-09-25", "55"))
 OVER_CAP = "Over the weekly spend cap"
-# Saved receipts that judges open and that still say "lending price allows", with extra words each note needs.
-RECEIPTS = {"demo/desk.json": (), "demo/desk-weekends.json": ("held_back_where_lender_also_said_no",),
-            "demo/agent-sepolia.json": ()}
-RECEIPT_NOTE = ('"lending price allows" means the request passes the owner\'s 1.30 health floor at the saved Friday price',
-                "No lender was asked")
-# The note beside a link to a public decision record must name that record.
-RECORD_NAME = "public decision record"
+# The old words. Saved receipts, public decision records and the contract logs carry them, and none can change.
+OLD_WORDS = ("lending price allows", "held_back_where_lender_also_said_no")
+# The one definition on each judge page names the three places, the meaning, and that no lender was asked.
+PLACES = ("saved receipts", "public decision records", "contract logs")
+MEANING = ('"lending price allows" means the request passes the owner\'s 1.30 health floor at the saved Friday price',
+           "No lender was asked")
+# Links that leave a judge page for a saved receipt or the explorer.
+OUTBOUND = 'a[href^="demo/"], a[href^="proof/"], a[href*="blockscout.com/"]'
+RECEIPTS = ("demo/desk.json", "demo/desk-weekends.json", "demo/agent-sepolia.json")
 
 
 def public_records():
     """Transactions of the public decision records whose own text says "lending price allows"."""
     first = json.loads((ROOT / "demo" / "public-sepolia.json").read_text(encoding="utf-8"))
     run = json.loads((ROOT / "demo" / "agent-sepolia.json").read_text(encoding="utf-8"))
-    found = [first["transactions"]["record"]] if "lending price allows" in first["decision"]["reason"] else []
-    return found + [s["record"]["tx"] for s in run["steps"] if "lending price allows" in s["decision"]["reason"]]
+    found = [first["transactions"]["record"]] if OLD_WORDS[0] in first["decision"]["reason"] else []
+    return found + [s["record"]["tx"] for s in run["steps"] if OLD_WORDS[0] in s["decision"]["reason"]]
 
 
 class Quiet(SimpleHTTPRequestHandler):
@@ -95,60 +97,50 @@ class TryYourSpendPageTest(unittest.TestCase):
         page.evaluate("document.fonts.ready")
         return page, errors
 
-    def receipt_notes(self, page, name):
-        """Every link to a saved receipt that holds the old words needs the explanation beside it."""
-        found = page.evaluate("""hrefs => hrefs.map(h => [...document.querySelectorAll(`a[href="${h}"]`)].map(a => {
-          const near = [a.parentElement, a.parentElement.nextElementSibling, a.parentElement.previousElementSibling];
-          const note = near.map(e => e && (e.matches('[data-receipt-note]') ? e : e.querySelector('[data-receipt-note]')))
-            .find(Boolean);
-          return note ? note.textContent : null;
-        }))""", list(RECEIPTS))
-        notes = {}
-        for href, texts in zip(RECEIPTS, found):
-            self.assertTrue(texts, f"{name} does not link {href}")
-            for text in texts:
-                self.assertIsNotNone(text, f"{name} links {href} without the explanation")
-                for words in RECEIPT_NOTE + RECEIPTS[href]:
-                    self.assertIn(words, text, f"{name}, beside {href}")
-                notes[text] = text
-        return notes
-
-    def record_notes(self, page, name, note_first):
-        """Every link to a public decision record that holds the old words needs the explanation in its section."""
+    def one_definition(self, page, name, first_link_in=None):
+        """Each judge page defines the old words once, above every link that leaves for a receipt or the explorer."""
         records = public_records()
         self.assertEqual(len(records), 2)
-        found = page.evaluate("""txs => txs.map(tx => [...document.querySelectorAll(`a[href$="${tx}"]`)].map(a =>
-          [...a.closest('section').querySelectorAll('[data-receipt-note]')].map(n =>
-            [n.textContent, Boolean(n.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING)])))""", records)
-        for tx, links in zip(records, found):
-            with self.subTest(page=name, record=tx[:10]):
-                self.assertTrue(links, f"{name} does not link the public decision {tx}")
-                for notes in links:
-                    good = [first for text, first in notes
-                            if RECORD_NAME in text and all(words in text for words in RECEIPT_NOTE)]
-                    self.assertTrue(good, f"{name} links the public decision {tx} without the explanation")
-                    if note_first:
-                        self.assertTrue(any(good), f"{name}: the explanation comes after the public decision link {tx}")
+        for size in ((390, 660), (1440, 900), (390, 660)):
+            page.set_viewport_size({"width": size[0], "height": size[1]})
+            got = page.evaluate("""([sel, inside]) => {
+              const defs = [...document.querySelectorAll('[data-old-words]')];
+              const links = [...document.querySelectorAll(sel)];
+              const after = a => Boolean(defs[0].compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING);
+              // A link in a closed panel has no box. It still has to follow the definition in the document.
+              const below = a => !a.getClientRects().length || a.getBoundingClientRect().top >= defs[0].getBoundingClientRect().bottom;
+              return {defs: defs.map(d => d.innerText), body: document.body.innerText,
+                      links: links.map(a => a.getAttribute('href')),
+                      first_inside: Boolean(links[0] && (!inside || links[0].closest(inside))),
+                      early: defs.length ? links.filter(a => !after(a) || !below(a)).map(a => a.getAttribute('href')) : null};
+            }""", [OUTBOUND, first_link_in])
+            with self.subTest(page=name, width=size[0]):
+                self.assertEqual(len(got["defs"]), 1, f"{name} needs exactly one definition of the old words")
+                for words in PLACES + MEANING + OLD_WORDS:
+                    self.assertIn(words, got["defs"][0], f"{name}: the definition")
+                # The old words and their meaning appear once on the page, inside the definition, and nowhere else.
+                for words in MEANING + OLD_WORDS:
+                    self.assertEqual(got["body"].count(words), 1, f"{name} says {words!r} more than once")
+                for href in RECEIPTS + tuple(records):
+                    self.assertTrue(any(link.endswith(href) for link in got["links"]), f"{name} does not link {href}")
+                self.assertTrue(got["first_inside"], f"{name}: the first outbound link is not in {first_link_in}")
+                self.assertEqual(got["early"], [], f"{name}: these links come before the definition")
 
     def test_typed_amounts_match_the_python_desk(self):
         page, errors = self.open(390, 660)
         # The saved reason says "Friday's lending price allows this spend". The desk must show what it
         # means, the owner's floor at the Friday price, and not the saved words.
         saved = json.loads((ROOT / "demo" / "desk.json").read_text(encoding="utf-8"))
-        self.assertTrue(any("lending price allows" in c["reason"] for c in saved["checks"]))
+        self.assertTrue(any(OLD_WORDS[0] in c["reason"] for c in saved["checks"]))
         cut = page.inner_text("#desk-checks li:nth-child(2)")
         self.assertIn("Spend $40.00", cut)
         self.assertIn("passes the owner's 1.30 floor at the Friday price", cut)
-        # The saved words may appear only inside the notes that explain them beside the receipt links.
-        self.assertEqual(page.inner_text("body").count("lending price allows"),
-                         sum(n.count("lending price allows") for n in self.receipt_notes(page, "index.html").values()))
-        # The agent section builds its decision links from the saved run. Wait for them.
+        # The agent section builds the first outbound links from the saved run. Wait for them.
         page.wait_for_selector('#agent[data-state="ready"]', timeout=5000)
-        self.record_notes(page, "index.html", note_first=False)
+        self.one_definition(page, "index.html", first_link_in="#agent-steps")
         other = self.browser.new_page(viewport={"width": 390, "height": 660})
         other.goto(self.url + "evidence.html", wait_until="networkidle")
-        self.receipt_notes(other, "evidence.html")
-        self.record_notes(other, "evidence.html", note_first=True)
+        self.one_definition(other, "evidence.html")
         other.close()
         for weekend, amount in CASES:
             with self.subTest(weekend=weekend, amount=amount):
