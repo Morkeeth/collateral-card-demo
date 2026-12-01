@@ -44,7 +44,7 @@ curl -s "http://127.0.0.1:8851/desk/spend?usd=40"
  "health_after": "1.300"}
 ```
 
-The request passes the owner's 1.30 floor at the saved Friday price. The desk says spend at most 26.31.
+The request passes the owner's 1.30 floor at the saved Friday price. The desk says spend at most 26.31. The program's own words, in the output above and in the record quoted in step 5, say "Friday's lending price allows this spend". That means the request is inside the owner's limit at the Friday price. No lender was asked.
 
 **2. The desk pays for a weekend price check.** The price check is an x402 endpoint. Our archive of the public run (`demo/public-sepolia.json`, under `paid_check`) records our own seller's answers, including a 402 for a repeat. The explorer links cannot confirm those answers, so we do not count them as proof of a refusal. The separate local receipt records a 402 on retry and no additional seller credit. This does not prove that reusing the public payment was refused. [Local run receipt](demo/paid-quote.json). On public Base Sepolia, only the payment itself is on chain (step 4).
 

@@ -21,6 +21,10 @@
   const toCents = (text) => Math.round(Number(text) * 100);
   const fits = (d, limit) => d.lender_would_allow && toCents(d.amount_usd) <= toCents(limit);
   const overCap = (d) => d.action === "REFUSE" && d.reason.startsWith("Over the weekly spend cap");
+  // The saved reason says "Friday's lending price allows this spend". No lender was asked: it means the
+  // spend passes the owner's floor at the Friday price. The page shows that meaning. The saved text is unchanged.
+  const shown = (d) => d.reason.replace("Friday's lending price allows this spend. The weekend price does not.",
+    `This spend passes the owner's ${d.health_now.floor} floor at the Friday price. It does not at the weekend price.`);
 
   // The first screen: one spend request and the two answers to it, all read from the receipt.
   function ask(r) {
@@ -38,7 +42,7 @@
     const a = r.after_reopen;
     set("ask-why", a && a.floor_breached_without_desk
       ? `When the price reopened, the full ${money.format(a.requested_usd)} would have put the loan under the owner's safety floor. The cut amount kept it above.`
-      : c.reason);
+      : shown(c));
   }
 
   function show(r) {
@@ -79,7 +83,7 @@
       verdict.textContent = words[c.action] || c.action;
       if (c.action === "REFUSE") verdict.className = "refuse";
       const split = Number(c.borrow_usd) > 0 ? ` (${c.from_cash_usd} cash, ${c.borrow_usd} borrowed)` : " (cash)";
-      li.append(`Spend ${money.format(c.amount_usd)}${split}: `, verdict, `. ${c.reason}`);
+      li.append(`Spend ${money.format(c.amount_usd)}${split}: `, verdict, `. ${shown(c)}`);
       checks.append(li);
     }
     const a = r.after_reopen;
@@ -102,6 +106,8 @@
   let weekends = null;
   let lastCents = null;
 
+  const weeklyLimit = () => money.format(weekends.limits.weekly_spend_cap_usd);
+
   function deskWords(d) {
     if (d.action === "CUT") return `Cut to ${money.format(d.allowed_usd)}`;
     return words[d.action] || d.action;
@@ -112,7 +118,7 @@
     const full = money.format(a.requested_usd);
     const fullAt = `the full ${full} would have left health at ${a.without_desk.health}`;
     const refusedFirst = d.action === "REFUSE" ? `${d.reason} ` : "";
-    if (overCap(d)) return `${refusedFirst}That is the owner's weekly limit, whatever the price. When the price reopened, ${fullAt}, ${a.floor_breached_without_desk ? "under" : "above"} the owner's ${f} floor.`;
+    if (overCap(d)) return `The request exceeds the owner's ${weeklyLimit()} weekly limit, whatever the price. When the price reopened, ${fullAt}, ${a.floor_breached_without_desk ? "under" : "above"} the owner's ${f} floor.`;
     if (r.outcome === "quiet") return `When the price reopened, health was ${a.without_desk.health}, above the owner's ${f} floor.`;
     if (r.outcome === "miss") return `The desk allowed it. When the price reopened, health fell to ${a.without_desk.health}, under the owner's ${f} floor. A miss.`;
     if (r.outcome === "save") {
@@ -178,8 +184,12 @@
       : `the desk allowed it on ${n(allowed, "weekend", "weekends")}` +
         (count.miss === 0 ? ` and the floor held on ${allowed === 1 ? "it" : `all ${allowed}`}.` : `. The floor broke on ${count.miss} of them.`);
     const second = held === 0 ? "" : ` It cut or refused it on ${held}: ${n(count.save, "save", "saves")} and ${n(count.false_alarm, "false alarm", "false alarms")}. A save means the full amount would have put health under the ${weekends.floor} floor at reopen.`;
-    const third = count.over_cap === 0 ? "" : ` It refused it on ${count.over_cap} as over the owner's weekly limit.`;
-    set("weekends-summary", `Asked for ${money.format(rule.usd(cents))} on each weekend, ${first}${second}${third}`);
+    const all = weekends.weekends.length;
+    const capWhy = `because the request exceeds the owner's ${weeklyLimit()} weekly limit.`;
+    const third = count.over_cap === 0 ? "" : ` Refused on ${count.over_cap} ${capWhy}`;
+    set("weekends-summary", count.over_cap === all
+      ? `Asked for ${money.format(rule.usd(cents))} on each weekend. Refused on all ${all} weekends ${capWhy}`
+      : `Asked for ${money.format(rule.usd(cents))} on each weekend, ${first}${second}${third}`);
     document.querySelector(".weekends-table").hidden = false;
   }
 

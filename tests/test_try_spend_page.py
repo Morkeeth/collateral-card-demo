@@ -82,6 +82,14 @@ class TryYourSpendPageTest(unittest.TestCase):
 
     def test_typed_amounts_match_the_python_desk(self):
         page, errors = self.open(390, 660)
+        # The saved reason says "Friday's lending price allows this spend". The page must show what it
+        # means, the owner's floor at the Friday price, and never the saved words.
+        saved = json.loads((ROOT / "demo" / "desk.json").read_text(encoding="utf-8"))
+        self.assertTrue(any("lending price allows" in c["reason"] for c in saved["checks"]))
+        cut = page.inner_text("#desk-checks li:nth-child(2)")
+        self.assertIn("Spend $40.00", cut)
+        self.assertIn("passes the owner's 1.30 floor at the Friday price", cut)
+        self.assertNotIn("lending price allows", page.inner_text("body"))
         for weekend, amount in CASES:
             with self.subTest(weekend=weekend, amount=amount):
                 page.select_option("#try-weekend", weekend)

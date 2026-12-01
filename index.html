@@ -27,7 +27,7 @@
         <p class="ask-request" data-testid="agent-request"><span id="ask-when">Before the lending price reopens</span>, the agent asks to spend <b class="num" id="ask-amount"></b><span id="ask-split"></span>.</p>
         <div class="answers">
           <div class="answer" data-testid="lender-answer">
-            <p class="answer-who">Owner limit at the last saved Friday feed update</p>
+            <p class="answer-who">Owner's Friday-price and weekly limits</p>
             <p class="answer-says"><b id="ask-lender-word"></b> <span class="num" id="ask-lender"></span></p>
           </div>
           <div class="answer answer-desk" data-testid="decision">
@@ -84,7 +84,7 @@
     </section>
 
     <section class="desk" data-testid="desk" aria-labelledby="desk-heading">
-      <h2 id="desk-heading">The agent's desk before the reopen</h2>
+      <h2 id="desk-heading">Saved 6 November replay: the agent's desk before the reopen</h2>
       <p class="section-note">Each position at both prices. The desk checks the owner's health limit at the closed Base pool candle, minus the forecast error band.</p>
       <p id="desk-status" role="status">Loading desk receipt…</p>
       <div id="desk-result" hidden>
