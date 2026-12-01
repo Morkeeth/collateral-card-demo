@@ -1,6 +1,7 @@
 // The agent run on public Base Sepolia, read from its saved receipt (demo/agent-sepolia.json).
 // Four spending requests, three payments. Each request: what the agent wanted, whether it passed the
 // owner's floor at the Friday price, what the desk said, what it paid, and the two transactions.
+// The floor is stated once above the list.
 (() => {
   const box = document.getElementById("agent");
   if (!box) return;
@@ -16,6 +17,11 @@
     .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
     .then((r) => {
       const list = document.getElementById("agent-steps");
+      // The floor is named once, above the list. Each request then shows only its own result.
+      const floor = document.createElement("p");
+      floor.className = "section-note";
+      floor.textContent = `Friday floor: the owner's ${r.steps[0].decision.health_now.floor} health floor at the Friday price.`;
+      list.before(floor);
       for (const s of r.steps) {
         const li = document.createElement("li");
         li.dataset.action = s.decision.action;
@@ -26,7 +32,7 @@
         const b = document.createElement("b");
         b.className = s.decision.action === "ALLOW" ? "" : "refuse";
         b.textContent = `${word[s.decision.action]}${s.decision.action === "REFUSE" ? "" : " $" + s.paid_usd}`;
-        said.append(`Owner's ${s.decision.health_now.floor} floor at the Friday price: ${s.decision.lender_would_allow ? "passes" : "fails"}. Desk: `, b, ".");
+        said.append(`Friday floor: ${s.decision.lender_would_allow ? "passes" : "fails"} · Desk: `, b, ".");
         const proof = document.createElement("p");
         proof.className = "agent-proof";
         if (s.payment) proof.append(link(s.payment.tx, `Paid ${s.paid_usd} test USDC`), " · ");

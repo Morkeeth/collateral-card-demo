@@ -56,7 +56,7 @@
       <p class="section-note">The agent made four spending requests and three payments. One request was refused. It asked the desk before each payment, paid only what the desk allowed in test USDC, and recorded each decision on chain. The requests add up to $17.05, and the payments add up to 6.31 test USDC. The research report payment went to a stand-in seller. The agent starts from the demo book, after $20 was already spent that weekend.</p>
       <p class="section-note" id="old-words" data-old-words>The saved receipts, the public decision records and the contract logs use older words. In all three, "lending price allows" means the request passes the owner's 1.30 health floor at the saved Friday price, and "lender said no" in <code>held_back_where_lender_also_said_no</code> means it fails that floor. No lender was asked.</p><ol class="desk-checks agent-steps" id="agent-steps"></ol>
       <p class="agent-summary" id="agent-summary" role="status">Loading the agent run…</p>
-      <p class="quote-provenance">Public Base Sepolia. Prices: the recorded 6 November weekend. In the code, one testnet wallet pays, settles and records. The sellers are stand-ins on the agent's machine; the payments are real test USDC. The loan is simulated. This run was made before the payment fixes of 30 November 2026. The fixed code did not make this receipt, and no public run by it is saved here. On the saved prices, the desk code gives the same four decisions. <a href="evidence.html#known-problems">Known problems</a> · <a href="demo/agent-sepolia.json">Run receipt</a>. The payment runners are experimental and not for use.</p>
+      <p class="quote-provenance">Public Base Sepolia. Prices: the recorded 6 November weekend. In the code, one testnet wallet pays, settles and records. The sellers are stand-ins on the agent's machine; the payments are real test USDC. This run was made before the payment fixes of 30 November 2026. The fixed code did not make this receipt, and no public run by it is saved here. On the saved prices, the desk code gives the same four decisions. <a href="evidence.html#known-problems">Known problems</a> · <a href="demo/agent-sepolia.json">Run receipt</a>. The payment runners are experimental and not for use.</p>
     </section>
 
     <section class="live" id="live" data-testid="live" data-state="loading" aria-labelledby="live-heading">
@@ -96,7 +96,7 @@
           </table>
         </div>
         <dl class="quote-prices desk-health">
-          <div><dt>Health the lender sees</dt><dd id="desk-hf-lender"></dd></div>
+          <div><dt>Health at the Friday price</dt><dd id="desk-hf-lender"></dd></div>
           <div><dt>Health this weekend</dt><dd id="desk-hf-weekend"></dd><small id="desk-floor"></small></div>
           <div><dt>Safe to spend now, cash plus borrowing</dt><dd id="desk-safe"></dd><small id="desk-lender-safe"></small></div>
         </dl>
@@ -104,7 +104,7 @@
         <h3>Three spend requests</h3>
         <ol id="desk-checks" class="desk-checks"></ol>
         <p id="desk-reopen" class="quote-provenance"></p>
-        <p class="quote-provenance">Historical replay of the 6 November weekend. Demo book, not a real wallet. The desk places no trades.</p>
+        <p class="quote-provenance">Historical replay of the 6 November weekend. The desk places no trades.</p>
         <h3 id="onchain-heading">The same 40 USDC decision on public Base Sepolia</h3>
         <p class="quote-provenance"><a href="#old-words">Old words in these records</a></p><ol class="desk-checks onchain-steps" data-testid="onchain">
           <li>The desk wallet deployed its spend record. In the saved source, only the desk can write to it. <a href="https://base-sepolia.blockscout.com/tx/0x432a35d82a008b510d21a2586bca0faa1cfc0574c11ab7f2b746c3ee898ab385">Deployment</a></li>
