@@ -36,6 +36,16 @@ RECEIPTS = {"demo/desk.json": (), "demo/desk-weekends.json": ("held_back_where_l
             "demo/agent-sepolia.json": ()}
 RECEIPT_NOTE = ('"lending price allows" means the request passes the owner\'s 1.30 health floor at the saved Friday price',
                 "No lender was asked")
+# The note beside a link to a public decision record must name that record.
+RECORD_NAME = "public decision record"
+
+
+def public_records():
+    """Transactions of the public decision records whose own text says "lending price allows"."""
+    first = json.loads((ROOT / "demo" / "public-sepolia.json").read_text(encoding="utf-8"))
+    run = json.loads((ROOT / "demo" / "agent-sepolia.json").read_text(encoding="utf-8"))
+    found = [first["transactions"]["record"]] if "lending price allows" in first["decision"]["reason"] else []
+    return found + [s["record"]["tx"] for s in run["steps"] if "lending price allows" in s["decision"]["reason"]]
 
 
 class Quiet(SimpleHTTPRequestHandler):
@@ -103,6 +113,23 @@ class TryYourSpendPageTest(unittest.TestCase):
                 notes[text] = text
         return notes
 
+    def record_notes(self, page, name, note_first):
+        """Every link to a public decision record that holds the old words needs the explanation in its section."""
+        records = public_records()
+        self.assertEqual(len(records), 2)
+        found = page.evaluate("""txs => txs.map(tx => [...document.querySelectorAll(`a[href$="${tx}"]`)].map(a =>
+          [...a.closest('section').querySelectorAll('[data-receipt-note]')].map(n =>
+            [n.textContent, Boolean(n.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING)])))""", records)
+        for tx, links in zip(records, found):
+            with self.subTest(page=name, record=tx[:10]):
+                self.assertTrue(links, f"{name} does not link the public decision {tx}")
+                for notes in links:
+                    good = [first for text, first in notes
+                            if RECORD_NAME in text and all(words in text for words in RECEIPT_NOTE)]
+                    self.assertTrue(good, f"{name} links the public decision {tx} without the explanation")
+                    if note_first:
+                        self.assertTrue(any(good), f"{name}: the explanation comes after the public decision link {tx}")
+
     def test_typed_amounts_match_the_python_desk(self):
         page, errors = self.open(390, 660)
         # The saved reason says "Friday's lending price allows this spend". The desk must show what it
@@ -115,9 +142,13 @@ class TryYourSpendPageTest(unittest.TestCase):
         # The saved words may appear only inside the notes that explain them beside the receipt links.
         self.assertEqual(page.inner_text("body").count("lending price allows"),
                          sum(n.count("lending price allows") for n in self.receipt_notes(page, "index.html").values()))
+        # The agent section builds its decision links from the saved run. Wait for them.
+        page.wait_for_selector('#agent[data-state="ready"]', timeout=5000)
+        self.record_notes(page, "index.html", note_first=False)
         other = self.browser.new_page(viewport={"width": 390, "height": 660})
         other.goto(self.url + "evidence.html", wait_until="networkidle")
         self.receipt_notes(other, "evidence.html")
+        self.record_notes(other, "evidence.html", note_first=True)
         other.close()
         for weekend, amount in CASES:
             with self.subTest(weekend=weekend, amount=amount):
