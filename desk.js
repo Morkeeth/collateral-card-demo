@@ -16,6 +16,11 @@
 
   const weekday = new Intl.DateTimeFormat("en-GB", { weekday: "long", timeZone: "UTC" });
   const set = (id, text) => { document.getElementById(id).textContent = text; };
+  // The first card's yes or no: the request fits the maximum that card shows. That maximum is the
+  // owner's floor at the Friday price and the weekly limit, the same limit the desk applies.
+  const toCents = (text) => Math.round(Number(text) * 100);
+  const fits = (d, limit) => d.lender_would_allow && toCents(d.amount_usd) <= toCents(limit);
+  const overCap = (d) => d.action === "REFUSE" && d.reason.startsWith("Over the weekly spend cap");
 
   // The first screen: one spend request and the two answers to it, all read from the receipt.
   function ask(r) {
@@ -25,7 +30,7 @@
     set("ask-amount", money.format(c.amount_usd));
     set("ask-split", Number(c.borrow_usd) > 0
       ? `, ${money.format(c.from_cash_usd)} from cash and ${money.format(c.borrow_usd)} borrowed` : " from cash");
-    set("ask-lender-word", c.lender_would_allow ? "Yes, up to" : "No, at most");
+    set("ask-lender-word", fits(c, r.desk.spend.lender_would_allow_usd) ? "Yes, up to" : "No, at most");
     set("ask-lender", money.format(r.desk.spend.lender_would_allow_usd));
     const verbs = { ALLOW: "Allowed", CUT: "Cut to", REFUSE: "Refused" };
     set("ask-action", verbs[c.action] || c.action);
@@ -58,7 +63,7 @@
     document.getElementById("desk-floor").textContent = `Owner's floor ${d.health.floor}`;
     document.getElementById("desk-safe").textContent = money.format(d.spend.safe_now_usd);
     document.getElementById("desk-lender-safe").textContent =
-      `The last saved Friday feed update would allow ${money.format(d.spend.lender_would_allow_usd)}`;
+      `The owner's ${d.health.floor} floor at the last saved Friday feed price leaves room for ${money.format(d.spend.lender_would_allow_usd)}`;
     const breaches = document.getElementById("desk-breaches");
     for (const b of d.breaches) {
       const li = document.createElement("li");
@@ -107,6 +112,7 @@
     const full = money.format(a.requested_usd);
     const fullAt = `the full ${full} would have left health at ${a.without_desk.health}`;
     const refusedFirst = d.action === "REFUSE" ? `${d.reason} ` : "";
+    if (overCap(d)) return `${refusedFirst}That is the owner's weekly limit, whatever the price. When the price reopened, ${fullAt}, ${a.floor_breached_without_desk ? "under" : "above"} the owner's ${f} floor.`;
     if (r.outcome === "quiet") return `When the price reopened, health was ${a.without_desk.health}, above the owner's ${f} floor.`;
     if (r.outcome === "miss") return `The desk allowed it. When the price reopened, health fell to ${a.without_desk.health}, under the owner's ${f} floor. A miss.`;
     if (r.outcome === "save") {
@@ -125,7 +131,7 @@
     set("ask-amount", money.format(d.amount_usd));
     set("ask-split", Number(d.borrow_usd) > 0
       ? `, ${money.format(d.from_cash_usd)} from cash and ${money.format(d.borrow_usd)} borrowed` : " from cash");
-    set("ask-lender-word", d.lender_would_allow ? "Yes, up to" : "No, at most");
+    set("ask-lender-word", fits(d, r.limits.lender_would_allow_usd) ? "Yes, up to" : "No, at most");
     set("ask-lender", money.format(r.limits.lender_would_allow_usd));
     const verbs = { ALLOW: "Allowed", CUT: "Cut to", REFUSE: "Refused" };
     const action = document.getElementById("ask-action");
@@ -140,11 +146,12 @@
   function table(cents) {
     const body = document.getElementById("weekends-rows");
     body.replaceChildren();
-    const count = { save: 0, false_alarm: 0, quiet: 0, miss: 0 };
+    const count = { save: 0, false_alarm: 0, quiet: 0, miss: 0, over_cap: 0 };
     let allowed = 0;
     for (const w of weekends.weekends) {
       const r = rule.decide(weekends, w.weekend_friday, cents);
-      count[r.outcome] += 1;
+      const capped = overCap(r.decision);
+      count[capped ? "over_cap" : r.outcome] += 1;
       if (r.decision.action === "ALLOW") allowed += 1;
       const tr = document.createElement("tr");
       tr.dataset.weekend = w.weekend_friday;
@@ -158,11 +165,11 @@
       pick.addEventListener("click", () => { weekendBox.value = w.weekend_friday; update(true); });
       th.append(pick);
       tr.append(th);
-      cell(tr, r.decision.lender_would_allow ? "Yes" : "No");
+      cell(tr, fits(r.decision, r.limits.lender_would_allow_usd) ? "Yes" : "No");
       cell(tr, deskWords(r.decision), r.decision.action === "REFUSE" ? "over" : "");
       cell(tr, r.after_reopen.without_desk.health, r.after_reopen.floor_breached_without_desk ? "over" : "");
       cell(tr, r.after_reopen.with_desk.health, r.after_reopen.floor_breached_with_desk ? "over" : "");
-      cell(tr, results[r.outcome]);
+      cell(tr, capped ? "Over weekly limit" : results[r.outcome]);
       body.append(tr);
     }
     const held = count.save + count.false_alarm;
@@ -171,7 +178,8 @@
       : `the desk allowed it on ${n(allowed, "weekend", "weekends")}` +
         (count.miss === 0 ? ` and the floor held on ${allowed === 1 ? "it" : `all ${allowed}`}.` : `. The floor broke on ${count.miss} of them.`);
     const second = held === 0 ? "" : ` It cut or refused it on ${held}: ${n(count.save, "save", "saves")} and ${n(count.false_alarm, "false alarm", "false alarms")}. A save means the full amount would have put health under the ${weekends.floor} floor at reopen.`;
-    set("weekends-summary", `Asked for ${money.format(rule.usd(cents))} on each weekend, ${first}${second}`);
+    const third = count.over_cap === 0 ? "" : ` It refused it on ${count.over_cap} as over the owner's weekly limit.`;
+    set("weekends-summary", `Asked for ${money.format(rule.usd(cents))} on each weekend, ${first}${second}${third}`);
     document.querySelector(".weekends-table").hidden = false;
   }
 

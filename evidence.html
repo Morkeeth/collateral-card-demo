@@ -47,7 +47,7 @@
 
     <section class="offline" aria-labelledby="first-heading">
       <h2 id="first-heading">4. The $40 decision recorded on Base Sepolia</h2>
-      <p class="section-note">In an earlier saved run, the desk paid 0.05 test USDC for a price check and recorded the cut. In a separate local run, reusing that run's own payment was refused, with no second debit. This does not prove that reusing the public payment was refused. The local copy receipt is from that local run.</p>
+      <p class="section-note">In an earlier saved run, the desk paid 0.05 test USDC for a price check and recorded the cut. The local copy receipt is from a separate local run. It records a 402 on retry and no additional seller credit. This does not prove that reusing the public payment was refused.</p>
       <nav class="judge-links" aria-label="Records for the $40 decision"><a href="https://base-sepolia.blockscout.com/tx/0x432a35d82a008b510d21a2586bca0faa1cfc0574c11ab7f2b746c3ee898ab385">Contract deployment</a><a href="https://base-sepolia.blockscout.com/tx/0x17e720bc2436cde2f4162902da4382e97202644ff009b1686b3817dc3bcea7bf">Payment</a><a href="https://base-sepolia.blockscout.com/tx/0xccbaea0f7e4c435a83d0ef4afadf6f6023c8c9b233f0dc686dbebf4418766f49">Decision</a><a href="demo/paid-quote.json">Local copy receipt</a></nav>
     </section>
 
@@ -61,7 +61,7 @@
       <h2 id="known-problems">Known problems</h2>
       <p>The payment code is experimental and not for use. It has known problems that are not fixed. If its progress file is lost, a new run can pay again. Other programs on the same machine may be able to read a signed payment. A seller's reply is saved without removing extra fields, which could include a signed payment. A slow network call can hang a run. Checks on a resumed run are limited.</p>
       <p>The agent run was made before the payment fixes of 30 November 2026. The fixed code did not make that receipt, and no public run by it is saved here.</p>
-      <p>No real loan has been taken. The desk never buys or sells stock.</p>
+      <p>The saved demo loans are simulated. The desk never buys or sells stock.</p>
       <p>The project's code is public on GitHub. Someone who goes there can use GitHub's own menu to reach every file, including the payment code. Files on this site may also open if someone types their address. Do not run the payment code. You do not need it to check anything on this page.</p>
     </section>
   </main>

@@ -471,7 +471,7 @@ input[type="number"]:focus-visible,
 .ask .num, .answer-says .num { font-family: "Bricolage Grotesque", sans-serif; font-weight: 700; }
 .answer-action { color: var(--base); }
 .answer-why { font-size: 0.95rem; margin-top: 0.35rem; max-width: 24rem; }
-.num:empty { display: inline-block; min-width: 4.5ch; height: 0.9em; background: var(--line); vertical-align: -0.05em; }
+.num:empty:not([hidden]) { display: inline-block; min-width: 4.5ch; height: 0.9em; background: var(--line); vertical-align: -0.05em; }
 .answer-why:empty { min-height: 2.6em; }
 .ask-failed .ask-request, .ask-failed .answer-says { display: none; }
 .answer-says b:empty { display: inline-block; min-width: 5ch; height: 0.9em; background: var(--line); }

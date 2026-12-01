@@ -59,7 +59,7 @@ class AgentPageTest(unittest.TestCase):
                 self.assertIn("This run was made before the payment fixes of 30 November 2026", text)
                 self.assertIn("The fixed code did not make this receipt", text)
                 self.assertNotIn("a rerun can pay or record twice", text)
-                self.assertIn("paid $6.31", page.inner_text("#agent-summary"))
+                self.assertIn("paid 6.31 test USDC", page.inner_text("#agent-summary"))
                 self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 390)
                 self.assertEqual(errors, [])
                 browser.close()

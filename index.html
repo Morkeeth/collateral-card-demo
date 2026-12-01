@@ -12,7 +12,7 @@
     <header class="intro">
       <h1>Stock Desk for agents</h1>
       <p class="lede" data-testid="problem">
-        In this replay, the lender uses the last saved Friday feed update for stock tokens. It can say yes to a spend that breaks the owner's limit. The desk checks the Base pool price first. <strong>The loan is simulated.</strong>
+        In this replay, the lender's price for stock tokens is the last saved Friday feed update. A spend can pass the owner's limit at that price and break it when the price updates. The desk checks the Base pool price first. <strong>The loan is simulated.</strong>
       </p>
       <section class="ask" aria-label="One spend request, two answers">
         <form class="try" id="try" data-testid="try" aria-label="Try your own spend" novalidate>
@@ -76,11 +76,11 @@
       <p class="section-note" id="weekends-summary" role="status">Loading the eight saved weekends…</p>
       <div class="desk-table-wrap">
         <table class="desk-table weekends-table" hidden>
-          <thead><tr><th scope="col">Weekend</th><th scope="col">Lender</th><th scope="col">Desk</th><th scope="col">Health at reopen, full spend</th><th scope="col">With the desk</th><th scope="col">Result</th></tr></thead>
+          <thead><tr><th scope="col">Weekend</th><th scope="col">Owner's limits at the Friday price</th><th scope="col">Desk</th><th scope="col">Health at reopen, full spend</th><th scope="col">With the desk</th><th scope="col">Result</th></tr></thead>
           <tbody id="weekends-rows"></tbody>
         </table>
       </div>
-      <p class="quote-provenance">Historical replay. Each weekend is decided at its last closed Sunday candle, before the lending price reopens. In-sample: the 0.71 point error band was fitted on these same weekends. Lender yes or no means the owner's 1.30 health limit, checked at the lender's price. No real lender was asked. Demo book, not a real wallet. Your amount stays in this page. <a href="demo/desk-weekends.json">Saved weekends</a></p>
+      <p class="quote-provenance">Historical replay. Each weekend is decided at its last closed Sunday candle, before the lending price reopens. In-sample: the 0.71 point error band was fitted on these same weekends. Yes or no at the Friday price means the owner's 1.30 health limit, checked at the last saved Friday feed price, and the owner's weekly spending limit. No real lender was asked. Demo book, not a real wallet. Your amount stays in this page. <a href="demo/desk-weekends.json">Saved weekends</a></p>
     </section>
 
     <section class="desk" data-testid="desk" aria-labelledby="desk-heading">
@@ -143,7 +143,7 @@
               <dd id="quote-gap"></dd>
             </div>
           </dl>
-          <p class="quote-provenance">Historical prices. The response above is from a saved local run. A different payment of 0.05 test USDC settled on public Base Sepolia (<a href="https://base-sepolia.blockscout.com/tx/0x17e720bc2436cde2f4162902da4382e97202644ff009b1686b3817dc3bcea7bf">transaction</a>). In that separate local run, reusing that run's own payment was refused, with no second debit. This does not prove that reusing the public payment was refused.</p>
+          <p class="quote-provenance">Historical prices. The response above is from a saved local run. A different payment of 0.05 test USDC settled on public Base Sepolia (<a href="https://base-sepolia.blockscout.com/tx/0x17e720bc2436cde2f4162902da4382e97202644ff009b1686b3817dc3bcea7bf">transaction</a>). The separate local receipt records a 402 on retry and no additional seller credit. This does not prove that reusing the public payment was refused.</p>
           <div class="judge-links">
             <a href="demo/paid-quote.json">Local copy receipt</a>
             <a href="proof/backtest-observations.csv">Price observations</a>
@@ -357,7 +357,7 @@
 
     <section class="loan-slot" data-testid="real-loan-slot" aria-labelledby="loan-heading">
       <h2 id="loan-heading">Mainnet status</h2>
-      <p>No real loan yet.</p>
+      <p>The saved demo loans are simulated.</p>
     </section>
 
     <section class="limits" data-testid="limits" aria-labelledby="limits-heading">

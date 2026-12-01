@@ -1,6 +1,6 @@
 // The agent run on public Base Sepolia, read from its saved receipt (demo/agent-sepolia.json).
-// Four spending requests, three payments. Each request: what the agent wanted, what the lender and the
-// desk said, what it paid, and the two transactions.
+// Four spending requests, three payments. Each request: what the agent wanted, whether it passed the
+// owner's floor at the Friday price, what the desk said, what it paid, and the two transactions.
 (() => {
   const box = document.getElementById("agent");
   if (!box) return;
@@ -26,7 +26,7 @@
         const b = document.createElement("b");
         b.className = s.decision.action === "ALLOW" ? "" : "refuse";
         b.textContent = `${word[s.decision.action]}${s.decision.action === "REFUSE" ? "" : " $" + s.paid_usd}`;
-        said.append(`Lender: ${s.decision.lender_would_allow ? "yes" : "no"}. Desk: `, b, ".");
+        said.append(`Owner's ${s.decision.health_now.floor} floor at the Friday price: ${s.decision.lender_would_allow ? "passes" : "fails"}. Desk: `, b, ".");
         const proof = document.createElement("p");
         proof.className = "agent-proof";
         if (s.payment) proof.append(link(s.payment.tx, `Paid ${s.paid_usd} test USDC`), " · ");
@@ -37,7 +37,7 @@
       }
       const a = r.after_reopen;
       document.getElementById("agent-summary").textContent =
-        `Asked $${a.asked_usd}, paid $${a.paid_usd} in test USDC. When the lending price reopened, paying every ask would have left health ${a.without_desk.health}, ${a.floor_breached_without_desk ? "under" : "above"} the ${a.floor} floor. What the desk paid left ${a.with_desk.health}.`;
+        `Asked $${a.asked_usd}, paid ${a.paid_usd} test USDC. When the lending price reopened, paying every ask would have left health ${a.without_desk.health}, ${a.floor_breached_without_desk ? "under" : "above"} the ${a.floor} floor. What the desk paid left ${a.with_desk.health}.`;
       box.dataset.state = "ready";
     })
     .catch(() => {

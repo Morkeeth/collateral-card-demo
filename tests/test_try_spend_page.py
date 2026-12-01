@@ -11,6 +11,7 @@ import socket
 import sys
 import threading
 import unittest
+from decimal import Decimal
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -27,7 +28,9 @@ except ImportError:  # pragma: no cover
     sync_playwright = None
 
 CASES = (("2026-11-06", "40"), ("2026-11-06", "20"), ("2026-11-06", "26.32"), ("2026-11-13", "40"),
-         ("2026-11-06", "50.01"), ("2026-10-16", "45"), ("2026-09-25", "0.01"))
+         ("2026-11-06", "50.01"), ("2026-10-16", "45"), ("2026-09-25", "0.01"),
+         ("2026-09-25", "50.00"), ("2026-09-25", "50.01"), ("2026-09-25", "55"))
+OVER_CAP = "Over the weekly spend cap"
 
 
 class Quiet(SimpleHTTPRequestHandler):
@@ -91,7 +94,9 @@ class TryYourSpendPageTest(unittest.TestCase):
                 said_lender = page.inner_text("[data-testid=lender-answer]")
                 said_desk = page.inner_text("[data-testid=decision]")
                 self.assertIn(money(d["amount_usd"]), request)
-                self.assertIn(("Yes, up to " if d["lender_would_allow"] else "No, at most ") + money(lender), said_lender)
+                # The first card says yes only when the request fits the maximum that card shows.
+                fits = d["lender_would_allow"] and Decimal(d["amount_usd"]) <= Decimal(lender)
+                self.assertIn(("Yes, up to " if fits else "No, at most ") + money(lender), said_lender)
                 if d["action"] == "CUT":
                     self.assertIn(f"Cut to {money(d['allowed_usd'])}", said_desk)
                 elif d["action"] == "ALLOW":
@@ -99,6 +104,16 @@ class TryYourSpendPageTest(unittest.TestCase):
                 else:
                     self.assertIn("Refused", said_desk)
                 self.assertIn(r["without_desk"]["health"], said_desk)
+                if d["action"] == "REFUSE" and d["reason"].startswith(OVER_CAP):
+                    # A refusal over the weekly limit is not a yes on the first card, and not a false alarm.
+                    self.assertIn("No, at most", said_lender)
+                    self.assertIn("weekly limit", said_desk)
+                    self.assertNotIn("false alarm", said_desk.lower())
+                    self.assertNotIn("was safe", said_desk)
+                    row = page.eval_on_selector(f"#weekends-rows tr[data-weekend='{weekend}']",
+                                                "r => [...r.cells].map(c => c.innerText)")
+                    self.assertEqual((row[1], row[2], row[5]), ("No", "Refused", "Over weekly limit"))
+                    self.assertNotIn("false alarm", page.inner_text("#weekends-summary").lower())
         page.close()
         self.assertEqual(errors, [])
 
