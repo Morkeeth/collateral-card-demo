@@ -157,7 +157,7 @@
     const newest = Math.max(...live.rows.map((r) => r.lending_at));
     el("live-state").textContent = live.frozen
       ? `Lending prices frozen: the newest is from ${at(newest)}. The pool price is from the latest block.`
-      : "The market is open. The lending price moved in the last hour, so the gap should be small.";
+      : "Latest lending feed update was within the last hour.";
     el("live-source").textContent =
       `Read in your browser from Base block ${live.block.number} (${at(live.block.time)}) through ${new URL(live.rpc).host}.`;
     el("live-table").hidden = false;

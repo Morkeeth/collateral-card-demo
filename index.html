@@ -56,7 +56,7 @@
       <p class="section-note">The agent made four spending requests and three payments. One request was refused. It asked the desk before each payment, paid only what the desk allowed in test USDC, and recorded each decision on chain. The requests add up to $17.05, and the payments add up to 6.31 test USDC. The research report payment went to a stand-in seller. The agent starts from the demo book, after $20 was already spent that weekend.</p>
       <ol class="desk-checks agent-steps" id="agent-steps"></ol>
       <p class="agent-summary" id="agent-summary" role="status">Loading the agent run…</p>
-      <p class="quote-provenance">Public Base Sepolia, 29 November 2026 UTC. Prices: the recorded 6 November weekend. One testnet wallet pays, settles and records. The sellers are stand-ins on the agent's machine; the payments are real test USDC. The loan is simulated. This run was made before the payment fixes of 30 November 2026. The fixed code did not make this receipt and has not made a public run. On the saved prices, it gives the same decisions and amounts. <a href="evidence.html#known-problems">Known problems</a> · <a href="demo/agent-sepolia.json">Run receipt</a>. The payment runners are experimental and not for use.</p>
+      <p class="quote-provenance">Public Base Sepolia. Prices: the recorded 6 November weekend. One testnet wallet pays, settles and records. The sellers are stand-ins on the agent's machine; the payments are real test USDC. The loan is simulated. This run was made before the payment fixes of 30 November 2026. The fixed code did not make this receipt and has not made a public run. On the saved prices, it gives the same decisions and amounts. <a href="evidence.html#known-problems">Known problems</a> · <a href="demo/agent-sepolia.json">Run receipt</a>. The payment runners are experimental and not for use.</p>
     </section>
 
     <section class="live" id="live" data-testid="live" data-state="loading" aria-labelledby="live-heading">
@@ -108,7 +108,7 @@
         <h3 id="onchain-heading">The same 40 USDC decision on public Base Sepolia</h3>
         <ol class="desk-checks onchain-steps" data-testid="onchain">
           <li>The desk wallet deployed its spend record, a contract only the desk can write to. <a href="https://base-sepolia.blockscout.com/tx/0x432a35d82a008b510d21a2586bca0faa1cfc0574c11ab7f2b746c3ee898ab385">Deployment</a></li>
-          <li>It paid <strong>0.05 test USDC</strong> for the weekend price check. A second use of the same payment was refused. <a href="https://base-sepolia.blockscout.com/tx/0x17e720bc2436cde2f4162902da4382e97202644ff009b1686b3817dc3bcea7bf">Payment</a></li>
+          <li>It paid <strong>0.05 test USDC</strong> for the weekend price check. <a href="https://base-sepolia.blockscout.com/tx/0x17e720bc2436cde2f4162902da4382e97202644ff009b1686b3817dc3bcea7bf">Payment</a></li>
           <li>It recorded <b>CUT</b>: 40.00 asked, 26.31 allowed, with the payment and a digest of the quote. <a href="https://base-sepolia.blockscout.com/tx/0xccbaea0f7e4c435a83d0ef4afadf6f6023c8c9b233f0dc686dbebf4418766f49">Recorded decision</a></li>
         </ol>
         <p class="quote-provenance">Testnet only. Prices are historical replays and the loan is simulated. <a href="evidence.html">How to check each step</a></p>
@@ -117,11 +117,6 @@
           <a href="#paid-quote-heading">The price check it reads</a>
         </div>
       </div>
-    </section>
-
-    <section class="offline" aria-labelledby="offline-heading">
-      <h2 id="offline-heading">Check the evidence</h2>
-      <p class="section-note">The <a href="evidence.html">evidence page</a> links to the saved receipts and public test transactions. There is nothing to run.</p>
     </section>
 
     <section class="paid-quote" aria-labelledby="paid-quote-heading">
@@ -150,7 +145,6 @@
           </dl>
           <p class="quote-provenance">Historical prices. Payment settled on public Base Sepolia in test USDC (<a href="https://base-sepolia.blockscout.com/tx/0x17e720bc2436cde2f4162902da4382e97202644ff009b1686b3817dc3bcea7bf">transaction</a>). In the local copy run, reusing the same authorization caused no second debit.</p>
           <div class="judge-links">
-            <a href="demo/public-sepolia.json">Public payment receipt</a>
             <a href="demo/paid-quote.json">Local copy receipt</a>
             <a href="proof/backtest-observations.csv">Price observations</a>
             <a href="#earned-heading">See how income affected the loan</a>
@@ -372,7 +366,6 @@
       <p>The collateral token and price feed are stand-ins.</p>
       <p>Whether an agent wallet can hold real NVDAc is unverified.</p>
       <p>The checkout and the desk's spend record ran on public Base Sepolia with test USDC. The saved loan trials ran on a separate local Base mainnet fork.</p>
-      <p>The 6 Nov guarded and control run repays from borrowed USDC.</p>
       <p>All 518 payments came from one stand-in buyer. The endpoint returned an acknowledgment and delivered no forecast. Customer demand and repayment economics remain untested. The fork supplied the gas.</p>
       <p>The fork receipt has no repay time. The chart draws the repay when the forecast reads its last Sunday price.</p>
       <p>The chart plots candle closes at their opening times. The last plotted candle closes after the oracle reopens. The forecast uses the earlier Sunday close.</p>
