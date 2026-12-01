@@ -31,6 +31,11 @@ CASES = (("2026-11-06", "40"), ("2026-11-06", "20"), ("2026-11-06", "26.32"), ("
          ("2026-11-06", "50.01"), ("2026-10-16", "45"), ("2026-09-25", "0.01"),
          ("2026-09-25", "50.00"), ("2026-09-25", "50.01"), ("2026-09-25", "55"))
 OVER_CAP = "Over the weekly spend cap"
+# Saved receipts that judges open and that still say "lending price allows", with extra words each note needs.
+RECEIPTS = {"demo/desk.json": (), "demo/desk-weekends.json": ("held_back_where_lender_also_said_no",),
+            "demo/agent-sepolia.json": ()}
+RECEIPT_NOTE = ('"lending price allows" means the request passes the owner\'s 1.30 health floor at the saved Friday price',
+                "No lender was asked")
 
 
 class Quiet(SimpleHTTPRequestHandler):
@@ -80,16 +85,40 @@ class TryYourSpendPageTest(unittest.TestCase):
         page.evaluate("document.fonts.ready")
         return page, errors
 
+    def receipt_notes(self, page, name):
+        """Every link to a saved receipt that holds the old words needs the explanation beside it."""
+        found = page.evaluate("""hrefs => hrefs.map(h => [...document.querySelectorAll(`a[href="${h}"]`)].map(a => {
+          const near = [a.parentElement, a.parentElement.nextElementSibling, a.parentElement.previousElementSibling];
+          const note = near.map(e => e && (e.matches('[data-receipt-note]') ? e : e.querySelector('[data-receipt-note]')))
+            .find(Boolean);
+          return note ? note.textContent : null;
+        }))""", list(RECEIPTS))
+        notes = {}
+        for href, texts in zip(RECEIPTS, found):
+            self.assertTrue(texts, f"{name} does not link {href}")
+            for text in texts:
+                self.assertIsNotNone(text, f"{name} links {href} without the explanation")
+                for words in RECEIPT_NOTE + RECEIPTS[href]:
+                    self.assertIn(words, text, f"{name}, beside {href}")
+                notes[text] = text
+        return notes
+
     def test_typed_amounts_match_the_python_desk(self):
         page, errors = self.open(390, 660)
-        # The saved reason says "Friday's lending price allows this spend". The page must show what it
-        # means, the owner's floor at the Friday price, and never the saved words.
+        # The saved reason says "Friday's lending price allows this spend". The desk must show what it
+        # means, the owner's floor at the Friday price, and not the saved words.
         saved = json.loads((ROOT / "demo" / "desk.json").read_text(encoding="utf-8"))
         self.assertTrue(any("lending price allows" in c["reason"] for c in saved["checks"]))
         cut = page.inner_text("#desk-checks li:nth-child(2)")
         self.assertIn("Spend $40.00", cut)
         self.assertIn("passes the owner's 1.30 floor at the Friday price", cut)
-        self.assertNotIn("lending price allows", page.inner_text("body"))
+        # The saved words may appear only inside the notes that explain them beside the receipt links.
+        self.assertEqual(page.inner_text("body").count("lending price allows"),
+                         sum(n.count("lending price allows") for n in self.receipt_notes(page, "index.html").values()))
+        other = self.browser.new_page(viewport={"width": 390, "height": 660})
+        other.goto(self.url + "evidence.html", wait_until="networkidle")
+        self.receipt_notes(other, "evidence.html")
+        other.close()
         for weekend, amount in CASES:
             with self.subTest(weekend=weekend, amount=amount):
                 page.select_option("#try-weekend", weekend)

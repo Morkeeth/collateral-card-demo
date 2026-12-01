@@ -19,18 +19,18 @@
       <h2 id="spend-heading">1. The desk cuts a $40 request to $26.31</h2>
       <p class="section-note">This is the replay of the 6 November weekend. The lender's price is <strong>the last saved Friday feed update</strong>. The records call it "Friday's lending price". The desk uses the last closed Sunday price from the Base pools, minus a 0.71 point safety margin.</p>
       <p class="section-note">When the lending price updated, the full $40 would have left health at 1.287, below the owner's 1.30 limit. The $26.31 left it at 1.334. Liquidation starts at 1.0. We chose the holdings and the $40 to show this case.</p>
-      <nav class="judge-links" aria-label="Receipts for the $40 request"><a href="demo/desk.json">Desk receipt</a><a href="proof/backtest-observations.csv">Saved prices</a></nav>
+      <nav class="judge-links" aria-label="Receipts for the $40 request"><a href="demo/desk.json">Desk receipt</a><a href="proof/backtest-observations.csv">Saved prices</a></nav><p class="section-note" data-receipt-note>In this saved receipt, "lending price allows" means the request passes the owner's 1.30 health floor at the saved Friday price. No lender was asked.</p>
     </section>
 
     <section class="offline" aria-labelledby="all-heading">
       <h2 id="all-heading">2. The same request on eight saved weekends</h2>
       <p class="section-note">The desk allowed it on six weekends and cut it on two. The margin was set using these same weekends, so this does not show how the desk will do on other weekends. On one of the two cuts, 13 November, $40 also broke the owner's 1.30 limit at the lender's price.</p>
-      <nav class="judge-links" aria-label="Receipt for the eight weekends"><a href="demo/desk-weekends.json">Eight-weekend receipt</a></nav>
+      <nav class="judge-links" aria-label="Receipt for the eight weekends"><a href="demo/desk-weekends.json">Eight-weekend receipt</a></nav><p class="section-note" data-receipt-note>In this saved receipt, "lending price allows" means the request passes the owner's 1.30 health floor at the saved Friday price. No lender was asked. The field <code>held_back_where_lender_also_said_no</code> counts the weekends where the desk held the request back and the request also failed the owner's floor at the Friday price.</p>
     </section>
 
     <section class="offline" aria-labelledby="agent-run-heading">
       <h2 id="agent-run-heading">3. Four spending requests, three payments</h2>
-      <p class="section-note">In this saved run on Base Sepolia, the agent requested $17.05 and paid 6.31 test USDC. One request was refused. All the sellers were stand-ins. The research report payment went to a stand-in seller, with no real report. We chose the requests and prices.</p>
+      <p class="section-note">In this saved run on Base Sepolia, the agent requested $17.05 and paid 6.31 test USDC. One request was refused. All the sellers were stand-ins, and no real research report was delivered. We chose the requests and prices.</p>
       <div class="desk-table-wrap">
         <table class="desk-table live-table">
           <thead><tr><th scope="col">Request</th><th scope="col">Asked</th><th scope="col">Desk</th><th scope="col">Paid, test USDC</th><th scope="col">Check</th></tr></thead>
@@ -42,7 +42,7 @@
           </tbody>
         </table>
       </div>
-      <nav class="judge-links" aria-label="Receipt for the agent run"><a href="demo/agent-sepolia.json">Agent run receipt</a></nav>
+      <nav class="judge-links" aria-label="Receipt for the agent run"><a href="demo/agent-sepolia.json">Agent run receipt</a></nav><p class="section-note" data-receipt-note>In this saved receipt, "lending price allows" means the request passes the owner's 1.30 health floor at the saved Friday price. No lender was asked.</p>
     </section>
 
     <section class="offline" aria-labelledby="first-heading">

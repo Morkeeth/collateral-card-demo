@@ -88,7 +88,7 @@
     }
     const a = r.after_reopen;
     document.getElementById("desk-reopen").textContent =
-      `When the lending price reopened, the full ${a.requested_usd} USDC spend left health at ${a.without_desk.health}` +
+      `When the lending price reopened, the full ${a.requested_usd} USDC spend would have left health at ${a.without_desk.health}` +
       (a.floor_breached_without_desk ? `, under the owner's ${a.floor} floor. ` : `, above the owner's ${a.floor} floor. `) +
       `The desk's ${a.with_desk.spent_usd} USDC left it at ${a.with_desk.health}. Liquidation starts at 1.0, so neither path was liquidated.`;
     result.hidden = false;
