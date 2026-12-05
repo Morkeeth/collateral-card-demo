@@ -65,6 +65,21 @@
       <p class="quote-provenance"><span id="live-source"></span> Pool price now: the spot price of the Base pools the replay uses from 23 October, not an hourly close. Lending price: the Chainlink feed this replay uses as the lending price. Read only. The desk answer above still uses the saved weekends.</p>
     </section>
 
+    <section class="forecast" id="forecast" data-testid="forecast" data-state="loading" aria-labelledby="forecast-heading">
+      <h2 id="forecast-heading">Last weekend's forecast against the reopen</h2>
+      <p class="section-note" id="forecast-intro"></p>
+      <p class="forecast-tally" id="forecast-tally" role="status">Loading the forecast record…</p>
+      <div class="desk-table-wrap">
+        <table class="desk-table forecast-table" id="forecast-table" hidden>
+          <thead><tr><th scope="col">Stock</th><th scope="col">Predicted jump</th><th scope="col">Band</th><th scope="col">Reopen (price)</th><th scope="col">Result</th></tr></thead>
+          <tbody id="forecast-rows"></tbody>
+        </table>
+      </div>
+      <div id="forecast-notes"></div>
+      <p class="section-note" id="forecast-record"></p>
+      <p class="quote-provenance"><span id="forecast-sealed"></span> Copied from the forecaster's score and seal files. <a href="demo/forecast-record.json">Saved record</a>.</p>
+    </section>
+
     <section class="weekends" data-testid="weekends" aria-labelledby="weekends-heading">
       <h2 id="weekends-heading">The same spend on all eight saved weekends</h2>
       <label class="try-field try-weekend">Show this weekend above
@@ -381,5 +396,6 @@
   <script src="desk.js"></script>
   <script src="live.js"></script>
   <script src="agent-run.js"></script>
+  <script src="forecast-record.js"></script>
 </body>
 </html>

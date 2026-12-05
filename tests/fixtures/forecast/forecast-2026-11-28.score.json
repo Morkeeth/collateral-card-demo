@@ -1,0 +1,56 @@
+{
+ "schema": "base-weekend-forecast/1",
+ "scored_at_utc": "2026-11-30T07:00:05+00:00",
+ "weekend": {
+  "expected_reopen_note": "First post-weekend round came at Mon 00:00 UTC before 1 Nov 2026 and at 01:00 UTC after (HACK-BASE RESEARCH.md finding 3).",
+  "monday_utc": "2026-11-30T00:00:00+00:00",
+  "saturday_utc": "2026-11-28T00:00:00+00:00"
+ },
+ "hit_rule": "abs(actual_jump_pct - predicted_jump_pct) <= band_pts",
+ "tokens": {
+  "AAPLc": {
+   "status": "MISS",
+   "reopen_price": 358.794553,
+   "reopen_round": 36893488147419103880,
+   "reopen_at_utc": "2026-11-30T01:00:18+00:00",
+   "actual_jump_pct": 3.91,
+   "predicted_jump_pct": 0.73,
+   "miss_pts": 3.18,
+   "band_pts": 0.71,
+   "sign_agree": true
+  },
+  "NVDAc": {
+   "status": "MISS",
+   "reopen_price": 151.532142,
+   "reopen_round": 36893488147419105211,
+   "reopen_at_utc": "2026-11-30T01:00:45+00:00",
+   "actual_jump_pct": 16.72,
+   "predicted_jump_pct": 3.38,
+   "miss_pts": 13.34,
+   "band_pts": 0.71,
+   "sign_agree": true
+  },
+  "TSLAc": {
+   "status": "MISS",
+   "reopen_price": 402.988448,
+   "reopen_round": 36893488147419104950,
+   "reopen_at_utc": "2026-11-30T01:00:30+00:00",
+   "actual_jump_pct": 14.99,
+   "predicted_jump_pct": 3.06,
+   "miss_pts": 11.93,
+   "band_pts": 0.71,
+   "sign_agree": true
+  }
+ },
+ "summary": {
+  "hits": 0,
+  "misses": 3,
+  "pending": 0,
+  "seal_status": "LATE"
+ },
+ "seal": {
+  "sha256": "7faa9fb49e45846cd9bbc9a0163607108e18b2a27308526f3576d9afb417a884",
+  "status": "LATE",
+  "sealed_at_utc": "2026-11-23T00:30:07+00:00"
+ }
+}

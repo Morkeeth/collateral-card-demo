@@ -1,0 +1,57 @@
+{
+ "schema": "stock-desk/forecast-record/1",
+ "heading": "Last weekend's forecast against the reopen",
+ "intro": "Each weekend the forecaster predicts the jump in the lending price when it reopens on Sunday night, with a band, and seals the forecast before the reopen. Here is how the latest one scored.",
+ "upcoming": "This weekend (5 Dec): not sealed yet. The seal is due Sunday 23:30 UTC, and the score on Monday from 02:00 UTC.",
+ "latest": {
+  "weekend": "2026-11-28",
+  "hits": 0,
+  "total": 3,
+  "pending": 0,
+  "seal_status": "LATE",
+  "sealed_at": "Mon 23 Nov 00:30 UTC",
+  "scored_at": "Mon 30 Nov 07:00 UTC",
+  "rows": [
+   {
+    "stock": "AAPLc",
+    "predicted": "+0.73%",
+    "band": "±0.71 pts",
+    "reopen_price": "358.79",
+    "actual": "+3.91%",
+    "miss": "3.18 pts",
+    "result": "MISS"
+   },
+   {
+    "stock": "NVDAc",
+    "predicted": "+3.38%",
+    "band": "±0.71 pts",
+    "reopen_price": "151.53",
+    "actual": "+16.72%",
+    "miss": "13.34 pts",
+    "result": "MISS"
+   },
+   {
+    "stock": "TSLAc",
+    "predicted": "+3.06%",
+    "band": "±0.71 pts",
+    "reopen_price": "402.99",
+    "actual": "+14.99%",
+    "miss": "11.93 pts",
+    "result": "MISS"
+   }
+  ],
+  "lines": [
+   "Weekend of 28 Nov: 0 of 3 inside the band. Seal: LATE.",
+   "This forecast was made on 23 Nov, 7 days before the reopen, from lending prices last set on 20 Nov. So it measured the jump from a price 9 days old.",
+   "Seal LATE: it was written before Saturday 00:00 UTC, while the lending prices could still move. So it is not a forecast made inside the weekend."
+  ],
+  "sources": {
+   "forecast-2026-11-28.score.json": "ceccb4ed8487b90fc76a8d0cafc4cb59186b5d810c69f07332ae24cfa13f6d91",
+   "forecast-2026-11-28.json": "7faa9fb49e45846cd9bbc9a0163607108e18b2a27308526f3576d9afb417a884",
+   "forecast-2026-11-28.seal.json": "ab3748ec2b1a40b31c8e554920137c85f69b71cf196fcdc4d15ee577d5ed117e"
+  }
+ },
+ "record_line": "All scored weekends: 0 of 3 inside the band.",
+ "older": [],
+ "built_at_utc": "2026-12-05T10:15:00+00:00"
+}

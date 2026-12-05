@@ -570,3 +570,11 @@ input[type="number"]:focus-visible,
   .hero .try { margin-bottom: 1.1rem; }
   .hero-more { margin-top: 1.25rem; }
 }
+
+/* Last weekend's forecast against the reopen */
+.forecast { margin-top: 2rem; }
+.forecast-tally { font-weight: 600; margin: 0.5rem 0; }
+@media (max-width: 560px) {
+  .forecast-table th:nth-child(2), .forecast-table td:nth-child(2) { display: table-cell; }
+}
+#forecast-notes { margin-top: 0.75rem; }

@@ -1,0 +1,10 @@
+{
+ "file": "forecast-2026-11-28.json",
+ "sha256": "7faa9fb49e45846cd9bbc9a0163607108e18b2a27308526f3576d9afb417a884",
+ "sealed_at_utc": "2026-11-23T00:30:07+00:00",
+ "status": "LATE",
+ "reasons": [
+  "before Saturday 00:00 UTC: the feeds can still update"
+ ],
+ "attestation": "self-attested: only the local clock and this file. A public timestamp of the sha256 before weekend.monday_utc is needed for anyone else to trust it."
+}
