@@ -25,7 +25,7 @@
           tr.append(el("td", "–"), el("td", "–"), el("td", "waiting"), el("td", "Pending"));
         } else {
           tr.append(el("td", row.predicted), el("td", row.band),
-            el("td", `${row.actual} (${row.reopen_price})`), el("td", row.result, row.result === "MISS" ? "over" : ""));
+            el("td", `${row.actual} (${row.reopen_price})`), el("td", row.result, "forecast-result"));
         }
         rows.append(tr);
       }

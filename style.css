@@ -578,3 +578,4 @@ input[type="number"]:focus-visible,
   .forecast-table th:nth-child(2), .forecast-table td:nth-child(2) { display: table-cell; }
 }
 #forecast-notes { margin-top: 0.75rem; }
+.forecast-table .forecast-result { font-weight: 700; }
