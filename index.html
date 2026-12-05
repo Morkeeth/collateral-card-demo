@@ -9,34 +9,28 @@
 </head>
 <body>
   <main class="page">
-    <header class="intro">
-      <h1>Stock Desk for agents</h1>
-      <p class="lede" data-testid="problem">
-        In this replay, the lender's price for stock tokens is the last saved Friday feed update. A spend can pass the owner's limit at that price and break it when the price updates. The desk checks the Base pool price first. <strong>The loan is simulated.</strong>
-      </p>
-      <section class="ask" aria-label="One spend request, two answers">
-        <form class="try" id="try" data-testid="try" aria-label="Try your own spend" novalidate>
-          <label class="try-field try-amount"><span>Try your own spend</span>
-            <span class="try-usd"><span aria-hidden="true">$</span><input id="try-amount" name="amount" type="text" inputmode="decimal" autocomplete="off" value="40.00" aria-describedby="try-note" disabled /></span>
-          </label>
-          <label class="try-field try-weekend"><span>Saved weekend</span>
-            <select id="try-weekend" name="weekend" disabled><option value="2026-11-06">6 Nov</option></select>
-          </label>
+    <header class="intro hero">
+      <p class="brand">Stock Desk</p>
+      <h1 data-testid="problem">The desk checks the Base pool price when Friday&rsquo;s price goes stale.</h1>
+      <section class="ask" aria-label="One spend request and the desk's answer">
+        <form class="try" id="try" data-testid="try" aria-label="Your agent's spend" novalidate>
+          <label class="try-field try-amount" for="try-amount">Your agent asks to spend</label>
+          <span class="try-usd"><span aria-hidden="true">$</span><input id="try-amount" name="amount" type="text" inputmode="decimal" autocomplete="off" value="40.00" aria-describedby="try-note ask-split" disabled /></span>
           <p class="try-note" id="try-note" role="status"></p>
+          <p class="ask-request" data-testid="agent-request"><span class="num" id="ask-amount"></span><span id="ask-split"></span></p>
         </form>
-        <p class="ask-request" data-testid="agent-request"><span id="ask-when">Before the lending price reopens</span>, the agent asks to spend <b class="num" id="ask-amount"></b><span id="ask-split"></span>.</p>
-        <div class="answers">
-          <div class="answer" data-testid="lender-answer">
-            <p class="answer-who">Owner's Friday-price and weekly limits</p>
-            <p class="answer-says"><b id="ask-lender-word"></b> <span class="num" id="ask-lender"></span></p>
-          </div>
-          <div class="answer answer-desk" data-testid="decision">
-            <p class="answer-who">The desk, at the Base pool price</p>
-            <p class="answer-says"><b class="answer-action" id="ask-action"></b> <span class="num" id="ask-allowed"></span></p>
-            <p class="answer-why" id="ask-why" role="status"></p>
-          </div>
+        <div class="result" data-testid="decision" aria-live="polite">
+          <p class="result-says"><b class="answer-action" id="ask-action"></b> <span class="num" id="ask-allowed"></span></p>
+          <p class="answer-why" id="ask-why"></p>
+          <p class="result-friday" data-testid="lender-answer"><span>Owner&rsquo;s limits at Friday&rsquo;s price</span> <b id="ask-lender-word"></b> <span class="num" id="ask-lender"></span></p>
         </div>
+        <p class="hero-meta"><span id="ask-when">Saved replay</span> &middot; simulated loan</p>
       </section>
+      <a class="hero-more" href="#evidence-heading">Evidence below</a>
+    </header>
+
+    <section class="evidence-links" aria-labelledby="evidence-heading">
+      <h2 id="evidence-heading">Check it</h2>
       <nav class="judge-links" aria-label="Explore the demo">
         <a href="evidence.html">Evidence for judges</a>
         <a href="#agent-heading">The agent run</a>
@@ -48,7 +42,8 @@
         <a class="rule-link" href="#attack-heading">Test the rule</a>
         <a href="#limits-heading">Replay limits</a>
       </nav>
-    </header>
+      <p class="section-note">In this replay, the lender&rsquo;s price for stock tokens is the last saved Friday feed update. A spend can pass the owner&rsquo;s limit at that price and break it when the price updates. The desk checks the Base pool price first.</p>
+    </section>
 
 
     <section class="agent" id="agent" data-testid="agent" data-state="loading" aria-labelledby="agent-heading">
@@ -73,6 +68,9 @@
 
     <section class="weekends" data-testid="weekends" aria-labelledby="weekends-heading">
       <h2 id="weekends-heading">The same spend on all eight saved weekends</h2>
+      <label class="try-field try-weekend">Show this weekend above
+        <select id="try-weekend" name="weekend" disabled><option value="2026-11-06">6 Nov</option></select>
+      </label>
       <p class="section-note" id="weekends-summary" role="status">Loading the eight saved weekends…</p>
       <div class="desk-table-wrap">
         <table class="desk-table weekends-table" hidden>

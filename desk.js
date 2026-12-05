@@ -14,7 +14,6 @@
     row.append(td);
   }
 
-  const weekday = new Intl.DateTimeFormat("en-GB", { weekday: "long", timeZone: "UTC" });
   const set = (id, text) => { document.getElementById(id).textContent = text; };
   // The first card's yes or no: the request fits the maximum that card shows. That maximum is the
   // owner's floor at the Friday price and the weekly limit, the same limit the desk applies.
@@ -26,23 +25,33 @@
   const shown = (d) => d.reason.replace("Friday's lending price allows this spend. The weekend price does not.",
     `This spend passes the owner's ${d.health_now.floor} floor at the Friday price. It does not at the weekend price.`);
 
-  // The first screen: one spend request and the two answers to it, all read from the receipt.
+  // The first screen: one input, one result. Every figure is read from the saved replay.
+  const shortFriday = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+  const replayOf = (iso) => `${shortFriday.format(new Date(`${iso}T12:00:00Z`))} replay`;
+  const split = (d) => Number(d.borrow_usd) > 0
+    ? ` = ${money.format(d.from_cash_usd)} cash + ${money.format(d.borrow_usd)} borrowed` : " from cash";
+  // One line under the result: what happened to loan health when the price reopened.
+  function shortWhy(d, a, capLimit) {
+    const h = a.without_desk.health, under = a.floor_breached_without_desk;
+    const side = `${under ? "under" : "above"} the ${a.floor} floor`;
+    const full = money.format(a.requested_usd);
+    if (capLimit) return `Over the owner's ${capLimit} weekly limit. Full ${full} at reopen: health ${h}.`;
+    if (d.action === "ALLOW") return `At reopen: health ${h}, ${side}.${under ? " A miss." : ""}`;
+    const first = d.action === "REFUSE" ? `${d.reason} ` : "";
+    return `${first}Full ${full} at reopen: health ${h}, ${side}.${under ? "" : " A false alarm."}`;
+  }
+
   function ask(r) {
     const c = r.checks.find((x) => x.action === "CUT") || r.checks[0];
-    const when = new Date(c.as_of_utc || r.desk.as_of_utc);
-    set("ask-when", `On ${weekday.format(when)} ${day.format(when)} UTC, before the lending price reopens`);
+    set("ask-when", replayOf(r.desk.weekend_friday));
     set("ask-amount", money.format(c.amount_usd));
-    set("ask-split", Number(c.borrow_usd) > 0
-      ? `, ${money.format(c.from_cash_usd)} from cash and ${money.format(c.borrow_usd)} borrowed` : " from cash");
+    set("ask-split", split(c));
     set("ask-lender-word", fits(c, r.desk.spend.lender_would_allow_usd) ? "Yes, up to" : "No, at most");
     set("ask-lender", money.format(r.desk.spend.lender_would_allow_usd));
     const verbs = { ALLOW: "Allowed", CUT: "Cut to", REFUSE: "Refused" };
     set("ask-action", verbs[c.action] || c.action);
     set("ask-allowed", c.action === "REFUSE" ? "" : money.format(c.allowed_usd));
-    const a = r.after_reopen;
-    set("ask-why", a && a.floor_breached_without_desk
-      ? `When the price reopened, the full ${money.format(a.requested_usd)} would have put the loan under the owner's safety floor. The cut amount kept it above.`
-      : shown(c));
+    set("ask-why", r.after_reopen ? shortWhy(c, r.after_reopen) : shown(c));
   }
 
   function show(r) {
@@ -113,40 +122,20 @@
     return words[d.action] || d.action;
   }
 
-  function why(r) {
-    const d = r.decision, a = r.after_reopen, f = a.floor;
-    const full = money.format(a.requested_usd);
-    const fullAt = `the full ${full} would have left health at ${a.without_desk.health}`;
-    const refusedFirst = d.action === "REFUSE" ? `${d.reason} ` : "";
-    if (overCap(d)) return `The request exceeds the owner's ${weeklyLimit()} weekly limit, whatever the price. When the price reopened, ${fullAt}, ${a.floor_breached_without_desk ? "under" : "above"} the owner's ${f} floor.`;
-    if (r.outcome === "quiet") return `When the price reopened, health was ${a.without_desk.health}, above the owner's ${f} floor.`;
-    if (r.outcome === "miss") return `The desk allowed it. When the price reopened, health fell to ${a.without_desk.health}, under the owner's ${f} floor. A miss.`;
-    if (r.outcome === "save") {
-      const kept = a.floor_breached_with_desk ? "also under the floor" : "above it";
-      const deskPart = d.action === "CUT" ? `The cut to ${money.format(d.allowed_usd)} left it at ${a.with_desk.health}, ${kept}.`
-        : `Spending nothing new left it at ${a.with_desk.health}, ${kept}.`;
-      return `${refusedFirst}When the price reopened, ${fullAt}, under the owner's ${f} floor. ${deskPart}`;
-    }
-    const held = money.format(Number(a.requested_usd) - Number(a.with_desk.spent_usd));
-    return `${refusedFirst}When the price reopened, ${fullAt}, above the owner's ${f} floor. A false alarm: the ${held} held back was safe.`;
-  }
-
   function tryAsk(r) {
-    const d = r.decision, when = new Date(r.weekend.as_of_utc);
-    set("ask-when", `On ${weekday.format(when)} ${day.format(when)} UTC, before the lending price reopens`);
+    const d = r.decision;
+    set("ask-when", replayOf(r.weekend.weekend_friday));
     set("ask-amount", money.format(d.amount_usd));
-    set("ask-split", Number(d.borrow_usd) > 0
-      ? `, ${money.format(d.from_cash_usd)} from cash and ${money.format(d.borrow_usd)} borrowed` : " from cash");
+    set("ask-split", split(d));
     set("ask-lender-word", fits(d, r.limits.lender_would_allow_usd) ? "Yes, up to" : "No, at most");
     set("ask-lender", money.format(r.limits.lender_would_allow_usd));
     const verbs = { ALLOW: "Allowed", CUT: "Cut to", REFUSE: "Refused" };
     const action = document.getElementById("ask-action");
     action.textContent = verbs[d.action] || d.action;
-    action.classList.toggle("refuse", d.action === "REFUSE");
     const allowed = document.getElementById("ask-allowed");
     allowed.textContent = d.action === "CUT" ? money.format(d.allowed_usd) : d.action === "ALLOW" ? money.format(d.amount_usd) : "";
     allowed.hidden = d.action === "REFUSE";
-    set("ask-why", why(r));
+    set("ask-why", shortWhy(d, r.after_reopen, overCap(d) ? weeklyLimit() : null));
   }
 
   function table(cents) {
@@ -239,7 +228,7 @@
     .then((response) => { if (!response.ok) throw new Error(); return response.json(); })
     .then(show)
     .catch(() => {
-      const msg = "The desk receipt could not load. Reload the page to retry.";
+      const msg = "The saved replay could not load. Reload the page to retry.";
       status.textContent = msg;
       document.querySelector(".ask").classList.add("ask-failed");
       set("ask-why", msg);
