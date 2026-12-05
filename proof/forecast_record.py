@@ -5,7 +5,7 @@ Every figure is copied from the forecaster's own files, never typed by hand:
   forecast-<sat>.seal.json    seal time and status, also for a weekend not scored yet
   forecast-<sat>.json         when the forecast was made and when its lending prices were last set
 
-  python3 -B proof/forecast_record.py                       read ~/.local/state/fleet/base-weekend-forecast
+  python3 -B proof/forecast_record.py                       read the forecaster output folder ($BWF_OUT, else ./out)
   python3 -B proof/forecast_record.py --src DIR --now ISO   read DIR, as if the time were ISO (UTC)
 
 The copy it writes may never call a forecast checked, accurate or reliable, and it always states hits over total.
@@ -22,7 +22,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "demo" / "forecast-record.json"
-SRC = Path(os.path.expanduser("~/.local/state/fleet/base-weekend-forecast"))
+SRC = Path(os.environ.get("BWF_OUT", "out"))  # the same folder the forecaster writes to
 UTC = dt.timezone.utc
 BANNED = re.compile(r"\b(checked|accurate|accuracy|reliable|reliably|proven|guaranteed)\b", re.I)
 HITS_LINE = re.compile(r"\b\d+ of \d+ inside the band\b")
