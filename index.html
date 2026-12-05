@@ -10,7 +10,7 @@
 <body>
   <main class="page">
     <header class="intro hero">
-      <div class="hero-top"><p class="brand">Stock Desk</p><p class="hero-meta"><span id="ask-when">Saved replay</span> &middot; simulated loan</p></div>
+      <div class="hero-top"><p class="brand">Stock Desk for agents</p><p class="hero-meta"><span id="ask-when">Saved replay</span> &middot; simulated loan</p></div>
       <h1 data-testid="problem">The desk checks the Base pool price when Friday&rsquo;s price goes stale.</h1>
       <section class="ask" aria-label="One spend request and the desk's answer">
         <form class="try" id="try" data-testid="try" aria-label="Your agent's spend" novalidate>
@@ -19,10 +19,10 @@
           <p class="try-note" id="try-note" role="status"></p>
           <p class="ask-request" data-testid="agent-request"><span class="num" id="ask-amount"></span><span id="ask-split"></span></p>
         </form>
-        <div class="result" data-testid="decision" aria-live="polite">
+        <div class="hero-result" data-testid="decision" aria-live="polite">
           <p class="result-says"><b class="answer-action" id="ask-action"></b> <span class="num" id="ask-allowed"></span></p>
           <p class="answer-why" id="ask-why"></p>
-          <p class="result-friday" data-testid="lender-answer"><span>Owner&rsquo;s limits at Friday&rsquo;s price</span> <b id="ask-lender-word"></b> <span class="num" id="ask-lender"></span></p>
+          <p class="result-friday" data-testid="lender-answer"><span>Owner&rsquo;s Friday-price and weekly limits</span> <b id="ask-lender-word"></b> <span class="num" id="ask-lender"></span></p>
         </div>
       </section>
       <a class="hero-more" href="#evidence-heading">Evidence below</a>

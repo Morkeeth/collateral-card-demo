@@ -543,12 +543,12 @@ input[type="number"]:focus-visible,
 .hero .try-note { margin: 0.4rem 0 0; }
 .hero .ask-request { margin: 0.45rem 0 0; font-size: 0.95rem; font-weight: 400; color: #555; }
 .hero .ask-request .num { font-family: "Bricolage Grotesque", sans-serif; font-weight: 400; }
-.result { border-top: 1px solid var(--ink); padding-top: 1rem; }
-.result p { margin: 0; }
+.hero-result { border-top: 1px solid var(--ink); padding-top: 1rem; }
+.hero-result p { margin: 0; }
 .result-says { font-size: clamp(2rem, 6vw, 2.75rem); font-weight: 700; line-height: 1.1; }
 .result-says .num { font-family: "Bricolage Grotesque", sans-serif; font-weight: 700; }
-.result .answer-why { font-size: 1rem; margin-top: 0.5rem; max-width: 30rem; }
-.result .answer-why:empty { min-height: 2.9em; }
+.hero-result .answer-why { font-size: 1rem; margin-top: 0.5rem; max-width: 30rem; }
+.hero-result .answer-why:empty { min-height: 2.9em; }
 .result-friday { margin-top: 0.75rem !important; font-size: 0.95rem; color: #555; }
 .result-friday b, .result-friday .num { color: var(--ink); font-family: "Bricolage Grotesque", sans-serif; font-weight: 700; }
 .result-friday b:empty { display: inline-block; min-width: 5ch; height: 0.9em; background: var(--line); }
@@ -556,7 +556,7 @@ input[type="number"]:focus-visible,
 .hero-meta { margin: 0; font-size: 0.85rem; color: #555; }
 .hero-more { margin-top: 2rem; font-size: 0.95rem; align-self: flex-start; }
 .hero-more::after { content: " \2193"; }
-.try-invalid .result { opacity: 0.45; }
+.try-invalid .hero-result { opacity: 0.45; }
 .ask-failed .result-says, .ask-failed .result-friday, .ask-failed .ask-request { display: none; }
 .ask-failed .answer-why { color: var(--liq); }
 .evidence-links { margin: 0 0 2.5rem; padding-top: 1.5rem; border-top: 1px solid var(--ink); }
