@@ -2,23 +2,23 @@
 
 An agent that keeps its savings in tokenized stocks on Base, and borrows USDC against them to pay for its work, asks the desk before every spend. The desk shows positions, exposure per stock and health in two views: in the saved replay, the last saved Friday feed update the lender uses, and the closed Base pool price minus the forecast error band. A spend uses cash first and borrows the rest. The desk allows it, cuts it to the safe amount, or refuses it. It never buys or sells stock.
 
+**The loan is simulated.** The agent's holdings are a demo book, and its spending decisions use replayed prices. The payments on Base Sepolia use test USDC.
+
+**The payment runners are experimental. Do not use them.** No step for judges needs them. They have problems that are not fixed, listed under [known problems](#known-problems-in-the-agent-run).
+
+**Judges: use the [evidence page](https://morkeeth.github.io/collateral-card-demo/evidence.html).** It is read only, and there is nothing to run. The rest of this README is for developers. GitHub's own menu can still reach every file here, including the payment code.
+
 ## Check your own loan
 
 For anyone who holds NVDAc, TSLAc or AAPLc on Base and borrows USDC against them. Open the [page](https://morkeeth.github.io/collateral-card-demo/#own-loan-heading) and paste a wallet, or type your units and debt. Nothing to install.
 
-- **Your loan, read from chain.** A wallet lookup reads the wallet's Morpho position on Base (collateral, debt, and the 62.5% liquidation threshold of the three stock markets) and its loose token balances. Only read calls go to a public Base RPC. Other lenders: type your numbers.
+- **Your loan, read from chain.** A wallet lookup reads the wallet's Morpho position on Base (collateral, debt, and the 62.5% liquidation threshold of the three stock markets) and its loose token balances. Only read calls go to a public Base RPC. This check is real: it uses live prices and your own numbers, unlike the simulated agent loan below. It fits Morpho best; other lenders may read other prices.
 - **Health at two prices.** The Chainlink price your lender reads, and the Base pool price. When the feed is frozen, the pool price less the 0.71 point error band. Each stock uses the lower of the two, so a pool price pushed up never raises your answer.
 - **How far prices can fall** before your floor and before liquidation, and how much more is safe to borrow. Liquidation is judged on your lender's own price, because that is what the lender uses. Your floor and the safe amount use the lower price, so they warn early. After a Morpho read, the safe amount is capped by what the market can still lend.
 - **Your loan on each recorded weekend.** Today's prices moved by the Friday-to-Monday change of the lending price on 9 recorded weekends ([demo/weekend-moves.json](demo/weekend-moves.json), built by `proof/weekend_moves.py`). Those weekends were calm, so the page also tests a Monday open 5% to 30% lower.
 - **Come back on Friday.** The link keeps your numbers, never the wallet.
 
 Code: [loan.js](loan.js) and [loan-page.js](loan-page.js). Tests: `python3 -B -m unittest tests.test_loan` (needs node, and Playwright for the page part; the page tests stub the RPC).
-
-**The loan is simulated.** The agent's holdings are a demo book, and its spending decisions use replayed prices. The payments on Base Sepolia use test USDC.
-
-**The payment runners are experimental. Do not use them.** No step for judges needs them. They have problems that are not fixed, listed under [known problems](#known-problems-in-the-agent-run).
-
-**Judges: use the [evidence page](https://morkeeth.github.io/collateral-card-demo/evidence.html).** It is read only, and there is nothing to run. The rest of this README is for developers. GitHub's own menu can still reach every file here, including the payment code.
 
 ## Try the desk
 

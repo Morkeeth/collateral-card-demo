@@ -131,6 +131,7 @@
     let reqs;
     try { reqs = L.balanceRequests(addr); } catch (e) { note.textContent = "That is not a wallet address. It starts with 0x and has 40 more characters."; return; }
     note.textContent = "Reading the wallet on Base…";
+    marketCap = null;
     const rpcs = root.StockLive ? root.StockLive.RPCS : ["https://mainnet.base.org"];
     for (const url of rpcs) {
       try {
@@ -148,6 +149,7 @@
           f.elements.debt.value = top.debt;
           f.elements.cf.value = L.MORPHO_LLTV_PCT;
           marketCap = { stock: top.stock, available: top.available };
+          el("loan-intro-numbers").textContent = "The numbers below are this wallet's loan. Change any of them to try another case.";
           render();
           const others = loans.slice(1).map((l) => l.stock);
           note.textContent = `Read from Morpho on Base: ${top.units} ${top.stock} as collateral, ${top.debt} USDC borrowed, liquidation at ${L.MORPHO_LLTV_PCT}%. The market has ${top.available} USDC free to lend. Debt is at the market's last update, so a little interest may be missing.` +
@@ -168,7 +170,11 @@
   function start() {
     if (!el("loan") || !L) return;
     loadFromLink();
-    el("loan-form").addEventListener("input", render);
+    el("loan-form").addEventListener("input", (e) => {
+      // A hand edit to the loan itself means it may not be the Morpho loan we read: drop its market cap.
+      if (["NVDAc", "TSLAc", "AAPLc", "debt", "cf"].includes(e.target.name)) marketCap = null;
+      render();
+    });
     el("loan-form").addEventListener("submit", (e) => e.preventDefault());
     el("loan-wallet").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); readWallet(); } });
     el("loan-read").addEventListener("click", readWallet);

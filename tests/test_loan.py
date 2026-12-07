@@ -325,10 +325,20 @@ class LoanPageTest(unittest.TestCase):
         self.assertEqual(page.input_value("input[name=cf]"), "62.5")
         self.assertIn("all the market can lend now", page.inner_text("#loan-room"))
         self.assertIn("free to lend", page.inner_text("#loan-note"))
+        self.assertIn("this wallet's loan", page.inner_text("#loan"))
         note = page.inner_text("#loan-note")
         self.assertIn("You also borrow against NVDAc", note)
         self.assertIn("outside the loan", note)
         self.assertNotIn("3434", page.url)
+
+    def test_hand_edit_after_a_morpho_read_drops_the_market_cap(self):
+        page, _ = self.open(390, loans={"AAPLc": (3586665324, 3106736322042401)})
+        page.fill("#loan-wallet", "0x" + "56" * 20)
+        page.click("#loan-read")
+        page.wait_for_function("document.getElementById('loan-note').textContent.startsWith('Read from Morpho')")
+        self.assertIn("all the market can lend now", page.inner_text("#loan-room"))
+        page.fill("input[name=debt]", "100")
+        self.assertNotIn("all the market can lend now", page.inner_text("#loan-room"))
 
     def test_wallet_read_fills_units(self):
         page, _ = self.open(390)

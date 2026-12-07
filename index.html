@@ -31,7 +31,7 @@
 
     <section class="loan" id="loan" data-testid="loan" data-state="idle" aria-labelledby="own-loan-heading">
       <h2 id="own-loan-heading">Check your own loan</h2>
-      <p class="section-note">For anyone who holds NVDAc, TSLAc or AAPLc on Base and borrows USDC against them. Paste a wallet to read its Morpho loan, or type your position. The numbers below are an example until you change them.</p>
+      <p class="section-note">For anyone who holds NVDAc, TSLAc or AAPLc on Base and borrows USDC against them. Paste a wallet to read its Morpho loan, or type your position. <span id="loan-intro-numbers">The numbers below are an example until you change them.</span></p>
       <form class="loan-form" id="loan-form" novalidate>
         <div class="loan-wallet">
           <label for="loan-wallet">Wallet on Base (optional)</label>
@@ -72,7 +72,7 @@
         </div>
         <p class="section-note">For scale: NVDA opened 14.2% under its Friday close on Monday 5 August 2024 (Yahoo Finance daily prices). On Monday 7 December 2026, the TSLAc lending price on Base reopened 1.0% higher on Sunday night, then stood 9.6% under Friday&rsquo;s last update by Monday afternoon (read on chain). Morpho liquidates these loans at 62.5%, with a bonus of about 12.7% to the liquidator.</p>
       </div>
-      <p class="quote-provenance" id="loan-source">Read only. What you type stays in this page. A wallet lookup sends only the address to a public Base RPC. Health is collateral value times the liquidation threshold, divided by debt; liquidation starts at 1.00. The 62.5% threshold is Morpho&rsquo;s on Base for all three stocks; change it if your lender differs. Your link keeps the numbers, not the wallet, so you can check again on Friday.</p>
+      <p class="quote-provenance" id="loan-source">Read only. What you type stays in this page. A wallet lookup sends only the address to a public Base RPC. Health is collateral value times the liquidation threshold, divided by debt; liquidation starts at 1.00. The 62.5% threshold and the lender&rsquo;s price are Morpho&rsquo;s on Base: the Chainlink feeds its three stock markets read. Other lenders may use other prices and thresholds, so this check fits them less well. Your link keeps the numbers, not the wallet, so you can check again on Friday.</p>
     </section>
 
     <section class="evidence-links" aria-labelledby="evidence-heading">
