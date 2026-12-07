@@ -1,0 +1,402 @@
+"""The platform page (app.html): the weekend barcode reader, the agent rails, and the page.
+
+Math tests run weekend.js and rails.js under node. Rails are checked against independent Python
+Decimal math. The weekend reader and the page replay real Base answers read on 7 Dec 2026
+(tests/fixtures/platform-rpc-7dec.json, recorded by tests/tools/record_platform.js), so no test
+touches the network.
+"""
+import json
+import shutil
+import socket
+import subprocess
+import threading
+import unittest
+from decimal import Decimal, ROUND_CEILING, ROUND_FLOOR
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+FIX = json.loads((ROOT / "tests" / "fixtures" / "platform-rpc-7dec.json").read_text())
+HOSTS = ("https://mainnet.base.org/**", "https://mainnet.base.org", "https://base-rpc.publicnode.com/**",
+         "https://base-rpc.publicnode.com")
+W8E, W3D, WFEED, WDEAD = FIX["wallets"]
+NODE = shutil.which("node")
+
+try:
+    from playwright.sync_api import sync_playwright
+except ImportError:  # pragma: no cover
+    sync_playwright = None
+
+
+def node(script):
+    out = subprocess.run([NODE, "-e", script], capture_output=True, text=True, cwd=ROOT, check=True)
+    return json.loads(out.stdout)
+
+
+REPLAY = ("const f=require('./tests/fixtures/platform-rpc-7dec.json');"
+          "const W=require('./weekend.js'),Live=require('./live.js');"
+          "const stub=async(u,o)=>{const a=f.answers[o.body];return a?{ok:true,status:200,json:async()=>a}:{ok:false,status:500,json:async()=>({})}};")
+
+
+@unittest.skipIf(NODE is None, "node is not installed")
+class WeekendReaderTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.reads = node(REPLAY + "(async()=>{const out={};for(const s of Live.STOCKS){out[s.stock]=await W.read(stub,s,Live.RPCS,Live.poolPrice8);}"
+                         "console.log(JSON.stringify(out,(k,v)=>typeof v==='bigint'?v.toString():v));})()")
+
+    def test_one_bar_per_hour_of_the_freeze_none_missing(self):
+        for stock, r in self.reads.items():
+            with self.subTest(stock=stock):
+                hours = (r["reopen"]["at"] - r["frozen"]["at"]) / 3600
+                self.assertGreater(hours, 24, "a weekend freeze, not a weeknight pause")
+                first = -(-r["frozen"]["at"] // 3600) * 3600
+                self.assertEqual(len(r["bars"]), len(range(first, r["reopen"]["at"] + 1, 3600)))
+                self.assertTrue(all(b["gap"] is not None for b in r["bars"]))
+                ts = [b["t"] for b in r["bars"]]
+                self.assertEqual(ts, list(range(ts[0], ts[-1] + 1, 3600)))
+                self.assertGreater(ts[0], r["frozen"]["at"] - 1)
+                self.assertLess(ts[-1], r["reopen"]["at"] + 1)
+
+    def test_reopen_move_matches_the_recorded_weekend_file(self):
+        # demo/weekend-moves.json is built from other reads (the backtest and the forecast score file).
+        rec = json.loads((ROOT / "demo" / "weekend-moves.json").read_text())
+        dec4 = next(w for w in rec["weekends"] if w["weekend_friday"] == "2026-12-04")["moves_percent"]
+        for stock, r in self.reads.items():
+            with self.subTest(stock=stock):
+                move = (Decimal(str(r["reopen"]["price"])) / Decimal(str(r["frozen"]["price"])) - 1) * 100
+                self.assertEqual(move.quantize(Decimal("0.01")), Decimal(dec4[stock]))
+
+    def test_gap_is_pool_against_the_frozen_price(self):
+        for stock, r in self.reads.items():
+            for b in r["bars"]:
+                self.assertAlmostEqual(b["gap"], b["pool"] / r["frozen"]["price"] - 1, places=12)
+
+    def test_saturday_pivot(self):
+        got = node("const W=require('./weekend.js');console.log(JSON.stringify([1796680000,1796515200,1796472000,1796515199].map(W.lastSaturdayNoon)))")
+        # Mon 7 Dec 22:26 -> Sat 5 Dec 12:00; Sun 6 Dec 00:00 -> Sat 5 Dec 12:00; Sat 5 Dec 12:00 -> itself
+        self.assertEqual(got[:3], [1796472000, 1796472000, 1796472000])
+        self.assertEqual(got[3], 1796472000)
+
+    def test_live_weekend_has_no_reopen(self):
+        # Saturday afternoon: the newest round is from Friday, so the weekend is still on.
+        got = node("const W=require('./weekend.js');W.findFreeze(async()=>{throw new Error('no search needed')},"
+                   "{round:(1n<<64n)|500n,price:100,at:1796425000},1796490000)"
+                   ".then(r=>console.log(JSON.stringify({reopen:r.reopen,at:r.frozen.at})))")
+        self.assertIsNone(got["reopen"])
+        self.assertEqual(got["at"], 1796425000)
+
+    def test_grade_against_a_loan(self):
+        got = node("const W=require('./weekend.js');const b=[{t:0,pool:100,gap:0},{t:3600,pool:60,gap:-0.4},{t:7200,pool:null,gap:null},{t:10800,pool:40,gap:-0.6}];"
+                   "console.log(JSON.stringify(W.grade(b,{units:2,debt:62.5,cf:0.625,floor:1.3}).map(x=>x.cls)))")
+        # health = pool * 2 * 0.625 / 62.5 = pool / 50: 2.0 ok, 1.2 under, missing, 0.8 liquidated
+        self.assertEqual(got, ["ok", "under", "none", "liq"])
+
+
+def py_rails(r, loans, prices, frozen):
+    band = Decimal("0.71")
+    total = sum(l["debt"] for l in loans)
+    shared = max(Decimal(0), r["max_borrow"] - total)
+    g = r["gap_pct"] / 100
+    out = []
+    for l in loans:
+        p = prices[l["stock"]]
+        pc = min(p["lending"], p["pool"] * ((1 - band / 100) if frozen else 1))
+        coll = l["units"] * pc * Decimal("0.625")
+        h, hg = coll / l["debt"], coll * (1 - g) / l["debt"]
+        refused = (l["stock"] not in r["stocks"]) or h < r["min_health"] or hg < r["min_health"] or total > r["max_borrow"]
+        room = min(coll * (1 - g) / r["min_health"] - l["debt"], shared, l["available"])
+        blocked = refused or (frozen and r["no_borrow_frozen"])
+        usd = Decimal(0) if blocked else max(Decimal(0), room).quantize(Decimal("0.01"), rounding=ROUND_FLOOR)
+        if not blocked:
+            shared = max(Decimal(0), shared - usd)
+        repay = max(Decimal(0), (l["debt"] - coll * (1 - g) / r["min_health"]).quantize(Decimal("0.01"), rounding=ROUND_CEILING)) if hg < r["min_health"] else Decimal(0)
+        out.append({"refused": refused, "room": usd, "repay": repay})
+    return out
+
+
+@unittest.skipIf(NODE is None, "node is not installed")
+class RailsTest(unittest.TestCase):
+    PRICES = {"NVDAc": {"lending": "130.60", "pool": "130.91"}, "TSLAc": {"lending": "367.16", "pool": "367.74"},
+              "AAPLc": {"lending": "349.69", "pool": "349.24"}}
+    # The real loans read on 7 Dec: 0x3D59 NVDAc and 0x8E87 AAPLc.
+    LOANS = [{"stock": "NVDAc", "units": "5.30884647", "debt": "301.39", "available": "77.18"},
+             {"stock": "AAPLc", "units": "35.86665324", "debt": "3017.84", "available": "511.99"}]
+
+    def run_js(self, rails, loans, frozen):
+        js_loans = [{k: (float(v) if k != "stock" else v) for k, v in l.items()} for l in loans]
+        js_prices = {s: {k: float(v) for k, v in p.items()} for s, p in self.PRICES.items()}
+        return node(f"const R=require('./rails.js');console.log(JSON.stringify(R.check({json.dumps(rails)},{json.dumps(js_loans)},{json.dumps(js_prices)},{json.dumps(frozen)})))")
+
+    def compare(self, rails, loans, frozen):
+        js = self.run_js(rails, loans, frozen)
+        dec = {k: Decimal(str(v)) if isinstance(v, (int, float)) and not isinstance(v, bool) else v for k, v in rails.items()}
+        py = py_rails(dec, [{k: (Decimal(v) if k != "stock" else v) for k, v in l.items()} for l in loans],
+                      {s: {k: Decimal(v) for k, v in p.items()} for s, p in self.PRICES.items()}, frozen)
+        for j, p in zip(js["loans"], py):
+            self.assertEqual(bool(j["refusals"]), p["refused"])
+            self.assertEqual(Decimal(str(j["room"]["usd"])).quantize(Decimal("0.01")), p["room"])
+            self.assertEqual(Decimal(str(j["repay_to_comply"])).quantize(Decimal("0.01")), p["repay"])
+        return js
+
+    def test_matches_decimal_math_across_rails(self):
+        for mh in (1.2, 1.5, 2.0, 3.0):
+            for mb in (100, 500, 5000):
+                for frozen in (False, True):
+                    with self.subTest(min_health=mh, max_borrow=mb, frozen=frozen):
+                        self.compare({"max_borrow": mb, "min_health": mh, "gap_pct": 10, "stocks": ["NVDAc", "TSLAc", "AAPLc"], "no_borrow_frozen": False}, self.LOANS[:1], frozen)
+
+    def test_real_loan_is_refused_with_its_reason(self):
+        js = self.compare({"max_borrow": 500, "min_health": 1.5, "gap_pct": 10, "stocks": ["NVDAc", "TSLAc", "AAPLc"], "no_borrow_frozen": True}, self.LOANS[:1], False)
+        x = js["loans"][0]
+        self.assertEqual([f["rail"] for f in x["refusals"]], ["min_health"])
+        self.assertIn("under the 1.50 minimum", x["refusals"][0]["reason"])
+        self.assertEqual(x["repay_to_comply"], 41.39)  # hand check: 301.39 - 5.30884647*130.60*0.625*0.9/1.5 = 41.388.. up to 41.39
+
+    def test_proposal_changes_when_a_rail_changes(self):
+        base = {"max_borrow": 5000, "gap_pct": 10, "stocks": ["NVDAc", "TSLAc", "AAPLc"], "no_borrow_frozen": True}
+        loose = self.compare({**base, "min_health": 1.1}, self.LOANS[:1], False)["loans"][0]["room"]["usd"]
+        tight = self.compare({**base, "min_health": 1.2}, self.LOANS[:1], False)["loans"][0]["room"]["usd"]
+        self.assertGreater(loose, tight)
+        self.assertGreater(tight, 0)
+
+    def test_frozen_price_blocks_new_borrowing_when_the_rail_says_so(self):
+        r = {"max_borrow": 5000, "min_health": 1.1, "gap_pct": 10, "stocks": ["NVDAc", "TSLAc", "AAPLc"], "no_borrow_frozen": True}
+        x = self.compare(r, self.LOANS[:1], True)["loans"][0]
+        self.assertEqual(x["room"]["usd"], 0)
+        self.assertIn("frozen", x["room"]["blocked"])
+        self.assertGreater(self.compare({**r, "no_borrow_frozen": False}, self.LOANS[:1], True)["loans"][0]["room"]["usd"], 0)
+
+    def test_stock_not_allowed_and_shared_max_borrow(self):
+        r = {"max_borrow": 3000, "min_health": 1.1, "gap_pct": 10, "stocks": ["NVDAc"], "no_borrow_frozen": False}
+        js = self.compare(r, self.LOANS, False)
+        nv, ap = js["loans"]
+        self.assertIn("stocks", [f["rail"] for f in ap["refusals"]])
+        self.assertIn("max_borrow", [f["rail"] for f in nv["refusals"]])  # 301.39 + 3017.84 > 3000
+        self.assertEqual(js["total_debt"], 3319.23)
+
+    def test_bad_rails_are_refused(self):
+        got = node("const R=require('./rails.js');console.log(JSON.stringify([{max_borrow:'x',min_health:'1.5',gap_pct:'10'},{max_borrow:'10',min_health:'0.9',gap_pct:'10'},{max_borrow:'10',min_health:'1.5',gap_pct:'100'}].map(f=>R.readRails(f).error)))")
+        self.assertTrue(all(got))
+
+
+class Quiet(SimpleHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+
+def stub(page, mode="ok"):
+    seen = []
+
+    def handle(route):
+        body = route.request.post_data or ""
+        seen.append(body)
+        if mode == "fail":
+            return route.fulfill(status=503, body="down", headers={"Access-Control-Allow-Origin": "*"})
+        a = FIX["answers"].get(body)
+        if a is None:
+            return route.fulfill(status=500, body="not in fixture", headers={"Access-Control-Allow-Origin": "*"})
+        route.fulfill(status=200, content_type="application/json", body=json.dumps(a), headers={"Access-Control-Allow-Origin": "*"})
+
+    for host in HOSTS:
+        page.route(host, handle)
+    return seen
+
+
+ETH_STUB = """
+window.ethereum = { calls: [], async request(a) { this.calls.push(a.method);
+  if (a.method === 'eth_requestAccounts') return ['%s'];
+  if (a.method === 'personal_sign') return '0x' + '11'.repeat(65);
+  throw new Error('unsupported'); } };
+""" % W8E
+
+
+@unittest.skipIf(sync_playwright is None, "Playwright is not installed")
+class PlatformPageTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        cls.server = ThreadingHTTPServer(("127.0.0.1", port), partial(Quiet, directory=str(ROOT)))
+        threading.Thread(target=cls.server.serve_forever, daemon=True).start()
+        cls.url = f"http://127.0.0.1:{port}/app.html"
+        cls.pw = sync_playwright().start()
+        try:
+            cls.browser = cls.pw.chromium.launch()
+        except Exception as e:  # pragma: no cover
+            cls.pw.stop()
+            cls.server.shutdown()
+            raise unittest.SkipTest(f"Chromium not available: {e}")
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.browser.close()
+        cls.pw.stop()
+        cls.server.shutdown()
+        cls.server.server_close()
+
+    def open(self, width=1440, mode="ok", hash_="", eth=False):
+        ctx = self.browser.new_context(viewport={"width": width, "height": 900})
+        if eth:
+            ctx.add_init_script(ETH_STUB)
+        page = ctx.new_page()
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        stub(page, mode)
+        page.goto(self.url + hash_)
+        self.addCleanup(ctx.close)
+        return page, errors
+
+    def add(self, page, *wallets):
+        for w in wallets:
+            page.fill("#wallet-input", w)
+            page.click("#add-wallet .arrow")
+
+    def no_sideways(self, page):
+        self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth"), 0, "page scrolls sideways")
+
+    def test_first_screen_says_what_and_for_whom_with_a_real_barcode(self):
+        for width in (390, 1440):
+            with self.subTest(width=width):
+                page, errors = self.open(width)
+                page.wait_for_selector("#market[data-state=ready]")
+                self.assertEqual(page.inner_text("h1"), "Your loan has a weekend.")
+                self.assertIn("borrow against stock tokens on Base", page.inner_text("#ov-lede"))
+                bars = [int(x) for x in page.eval_on_selector_all("#market-rows .code", "els => els.map(e => e.dataset.bars)")]
+                self.assertEqual(bars, [50, 50, 55])
+                self.assertIn("NVDAc -1.82%", page.inner_text("#market-note"))
+                self.assertTrue(page.is_visible("#steps"))
+                self.no_sideways(page)
+                self.assertEqual(errors, [])
+
+    def test_three_real_wallets_fill_the_overview_worst_first(self):
+        for width in (390, 1440):
+            with self.subTest(width=width):
+                page, errors = self.open(width)
+                self.add(page, W8E, W3D, WFEED)
+                page.wait_for_selector("#view-overview[data-state=ready]")
+                self.assertEqual(page.inner_text("#ov-head"), "4 loans, $3,321.27 borrowed.")
+                stocks = page.eval_on_selector_all(".loan .stock", "els => els.map(e => e.textContent)")
+                healths = [float(x) for x in page.eval_on_selector_all(".loan .h-num", "els => els.map(e => e.textContent)")]
+                self.assertEqual(sorted(stocks), ["AAPLc", "AAPLc", "NVDAc", "NVDAc"])
+                self.assertEqual(healths, sorted(healths))
+                self.assertIn("3,017.84 borrowed", page.inner_text("#loan-list"))
+                self.assertFalse(page.is_visible("#steps"))
+                page.wait_for_function("[...document.querySelectorAll('.loan .mini')].every(e => Number(e.dataset.bars) > 0)")
+                self.no_sideways(page)
+                self.assertEqual(errors, [])
+
+    def test_wallets_survive_a_reload_and_can_be_named_and_removed(self):
+        page, _ = self.open()
+        self.add(page, W3D)
+        page.wait_for_selector("#view-overview[data-state=ready]")
+        page.fill(".wallet-name", "Treasury")
+        page.dispatch_event(".wallet-name", "change")
+        page.reload()
+        page.wait_for_selector("#view-overview[data-state=ready]")
+        self.assertIn("in Treasury", page.inner_text("#ov-lede"))
+        page.click(".wallet-item .link")
+        page.wait_for_selector("#view-overview[data-state=empty]")
+        self.assertEqual(page.locator(".wallet-item").count(), 0)
+
+    def test_bad_address_and_wallet_without_loans(self):
+        page, _ = self.open()
+        self.add(page, "0x1234")
+        self.assertIn("not a wallet address", page.inner_text("#add-note"))
+        self.add(page, WDEAD)
+        page.wait_for_selector("#view-overview[data-state=none]")
+        self.assertEqual(page.inner_text("#ov-head"), "No stock loans yet.")
+        self.assertIn("Held outside any loan", page.inner_text("#ov-lede"))
+
+    def test_weekend_view_for_one_real_loan(self):
+        for width in (390, 1440):
+            with self.subTest(width=width):
+                page, errors = self.open(width)
+                self.add(page, W3D)
+                page.wait_for_selector("#view-overview[data-state=ready]")
+                page.click(".loan-link")
+                page.wait_for_selector("#view-weekend[data-state=ready]")
+                self.assertEqual(page.get_attribute("#wk-code", "data-bars"), "50")
+                self.assertIn("NVDAc", page.inner_text("#wk-kicker"))
+                facts = page.inner_text("#wk-facts")
+                self.assertIn("$134.08", facts)
+                self.assertIn("+2.18%", facts)
+                self.assertIn("of 50", facts)
+                self.assertEqual(page.locator("#wk-stress tbody tr").count(), 5)
+                self.assertEqual(page.locator("#wk-record tbody tr").count(), 9)
+                page.wait_for_function("!document.getElementById('wk-forecast-text').textContent.startsWith('Loading')")
+                self.assertIn("inside the band", page.inner_text("#wk-forecast-text"))
+                self.assertNotIn("Seal:", page.inner_text("#wk-forecast-text"))
+                self.no_sideways(page)
+                self.assertEqual(errors, [])
+
+    def test_floor_change_recolours_the_weekend(self):
+        page, _ = self.open()
+        self.add(page, W3D)
+        page.wait_for_selector("#view-overview[data-state=ready]")
+        page.fill("#floor", "1.45")
+        page.dispatch_event("#floor", "change")
+        page.goto(self.url + f"#/weekend/{W3D}/NVDAc")
+        page.wait_for_selector("#view-weekend[data-state=ready]")
+        self.assertIn("under your floor for", page.inner_text("#wk-head"))
+        self.assertGreater(page.locator("#wk-code rect.b-under").count(), 0)
+
+    def test_agent_rails_refuse_with_a_reason_and_room_follows_the_rails(self):
+        for width in (390, 1440):
+            with self.subTest(width=width):
+                page, errors = self.open(width)
+                self.add(page, W8E, WFEED)
+                page.goto(self.url + "#/agents")
+                page.fill("#add-agent input[name=name]", "Treasury agent")
+                page.fill("#add-agent input[name=address]", W3D)
+                page.click("#add-agent .arrow")
+                page.wait_for_selector(".verdict")
+                self.assertEqual(page.get_attribute(".verdict", "data-result"), "refused")
+                self.assertIn("under the 1.50 minimum", page.inner_text(".verdict"))
+                self.assertEqual(page.locator(".rail .adv").count(), 5)
+                page.wait_for_function("!document.querySelector('.auth').textContent.startsWith('Checking')")
+                self.assertIn("holds no Morpho authorization", page.inner_text(".auth"))
+                page.goto(self.url + "#/room")
+                page.wait_for_selector("#view-room[data-state=ready]")
+                self.assertIn("Repay $41.39", page.inner_text("#proposals"))
+                page.goto(self.url + "#/agents")
+                page.wait_for_selector(".verdict")
+                page.fill(".rails input[name=min_health]", "1.2")
+                page.wait_for_selector(".verdict[data-result=inside]")
+                page.fill(".rails input[name=max_borrow]", "320")
+                page.goto(self.url + "#/room")
+                page.wait_for_selector("#view-room[data-state=ready]")
+                self.assertEqual(page.get_attribute(".proposal", "data-kind"), "borrow")
+                self.assertIn("$18.61", page.inner_text("#proposals"))  # 320 - 301.39: the max-borrow rail binds
+                self.assertIn("Limited by max borrow", page.inner_text("#proposals"))
+                self.no_sideways(page)
+                self.assertEqual(errors, [])
+
+    def test_sign_in_with_a_browser_wallet(self):
+        page, _ = self.open(eth=True)
+        page.click("#sign-in")
+        page.wait_for_selector(".wallet-item")
+        self.assertIn("signed in", page.inner_text("#who"))
+        self.assertEqual(page.inner_text(".wallet-item .tag"), "SIGNED IN")
+        self.assertEqual(page.evaluate("window.ethereum.calls"), ["eth_requestAccounts", "personal_sign"])
+        page.wait_for_selector("#view-overview[data-state=ready]")
+        page.click("#who .link")
+        page.wait_for_selector("#view-overview[data-state=empty]")
+
+    def test_no_browser_wallet_says_so(self):
+        page, _ = self.open()
+        page.click("#sign-in")
+        self.assertIn("No browser wallet found", page.inner_text("#add-note"))
+
+    def test_base_down_is_said_plainly(self):
+        page, errors = self.open(mode="fail")
+        page.wait_for_selector("#market[data-state=failed]")
+        self.add(page, W3D)
+        page.wait_for_selector("#view-overview[data-state=failed]")
+        self.assertIn("Could not read Base prices", page.inner_text("#ov-lede"))
+
+
+if __name__ == "__main__":
+    unittest.main()
