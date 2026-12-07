@@ -1,0 +1,82 @@
+{
+ "what": "Friday close to Monday reopen, Chainlink lending price, percent, per stock",
+ "sources": [
+  "proof/backtest-observations.csv",
+  "proof/fixtures/weekends/forecast-2026-12-05.json",
+  "proof/fixtures/weekends/forecast-2026-12-05.score.json"
+ ],
+ "weekends": [
+  {
+   "weekend_friday": "2026-09-25",
+   "moves_percent": {
+    "NVDAc": "-0.13",
+    "TSLAc": "0.10",
+    "AAPLc": "-0.37"
+   }
+  },
+  {
+   "weekend_friday": "2026-10-02",
+   "moves_percent": {
+    "NVDAc": "0.19",
+    "TSLAc": "0.52",
+    "AAPLc": "-0.07"
+   }
+  },
+  {
+   "weekend_friday": "2026-10-09",
+   "moves_percent": {
+    "NVDAc": "0.01",
+    "TSLAc": "0.17",
+    "AAPLc": "-0.06"
+   }
+  },
+  {
+   "weekend_friday": "2026-10-16",
+   "moves_percent": {
+    "NVDAc": "0.76",
+    "TSLAc": "1.24",
+    "AAPLc": "0.20"
+   }
+  },
+  {
+   "weekend_friday": "2026-10-23",
+   "moves_percent": {
+    "NVDAc": "0.20",
+    "TSLAc": "0.40",
+    "AAPLc": "-0.22"
+   }
+  },
+  {
+   "weekend_friday": "2026-10-30",
+   "moves_percent": {
+    "NVDAc": "0.90",
+    "TSLAc": "0.49",
+    "AAPLc": "0.27"
+   }
+  },
+  {
+   "weekend_friday": "2026-11-06",
+   "moves_percent": {
+    "NVDAc": "-2.62",
+    "TSLAc": "-0.23",
+    "AAPLc": "0.24"
+   }
+  },
+  {
+   "weekend_friday": "2026-11-13",
+   "moves_percent": {
+    "NVDAc": "2.55",
+    "TSLAc": "0.88",
+    "AAPLc": "0.60"
+   }
+  },
+  {
+   "weekend_friday": "2026-12-04",
+   "moves_percent": {
+    "NVDAc": "2.18",
+    "TSLAc": "1.04",
+    "AAPLc": "0.22"
+   }
+  }
+ ]
+}

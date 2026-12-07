@@ -11,7 +11,8 @@
   <main class="page">
     <header class="intro hero">
       <div class="hero-top"><p class="brand">Stock Desk for agents</p><p class="hero-meta"><span id="ask-when">Saved replay</span> &middot; simulated loan</p></div>
-      <h1 data-testid="problem">The desk checks the Base pool price when Friday&rsquo;s price goes stale.</h1>
+      <h1 data-testid="problem">Borrow against stock tokens on Base? Your lender&rsquo;s price freezes on Friday.</h1>
+      <p class="hero-who"><a href="#own-loan-heading">Check your own loan</a>, or see the agent desk on one weekend:</p>
       <section class="ask" aria-label="One spend request and the desk's answer">
         <form class="try" id="try" data-testid="try" aria-label="Your agent's spend" novalidate>
           <label class="try-field try-amount" for="try-amount">Your agent asks to spend</label>
@@ -27,6 +28,51 @@
       </section>
       <a class="hero-more" href="#evidence-heading">Evidence below</a>
     </header>
+
+    <section class="loan" id="loan" data-testid="loan" data-state="idle" aria-labelledby="own-loan-heading">
+      <h2 id="own-loan-heading">Check your own loan</h2>
+      <p class="section-note">For anyone who holds NVDAc, TSLAc or AAPLc on Base and borrows USDC against them. Paste a wallet to read its Morpho loan, or type your position. The numbers below are an example until you change them.</p>
+      <form class="loan-form" id="loan-form" novalidate>
+        <div class="loan-wallet">
+          <label for="loan-wallet">Wallet on Base (optional)</label>
+          <span class="loan-row"><input id="loan-wallet" name="wallet" type="text" inputmode="text" autocomplete="off" spellcheck="false" placeholder="0x&hellip;" /><button type="button" id="loan-read">Read my loan</button></span>
+        </div>
+        <div class="loan-grid">
+          <label class="loan-field">NVDAc units<input name="NVDAc" type="text" inputmode="decimal" autocomplete="off" value="2" /></label>
+          <label class="loan-field">TSLAc units<input name="TSLAc" type="text" inputmode="decimal" autocomplete="off" value="0.5" /></label>
+          <label class="loan-field">AAPLc units<input name="AAPLc" type="text" inputmode="decimal" autocomplete="off" value="0.5" /></label>
+          <label class="loan-field">USDC borrowed<input name="debt" type="text" inputmode="decimal" autocomplete="off" value="250" /></label>
+          <label class="loan-field">Liquidation threshold, %<input name="cf" type="text" inputmode="decimal" autocomplete="off" value="62.5" /></label>
+          <label class="loan-field">Your safety floor<input name="floor" type="text" inputmode="decimal" autocomplete="off" value="1.30" /></label>
+        </div>
+        <p class="loan-note" id="loan-note" role="status"></p>
+      </form>
+      <div class="loan-result" id="loan-result" aria-live="polite" hidden>
+        <p class="loan-verdict" data-testid="loan-verdict"><b id="loan-health"></b> <span id="loan-health-why"></span></p>
+        <dl class="loan-facts">
+          <div><dt>Prices can fall</dt><dd id="loan-fall-floor"></dd></div>
+          <div><dt>Before liquidation</dt><dd id="loan-fall-liq"></dd></div>
+          <div><dt>Safe to borrow now</dt><dd id="loan-room"></dd></div>
+        </dl>
+        <p class="section-note" id="loan-market"></p>
+        <h3 class="loan-h3">Your loan on each recorded weekend</h3>
+        <p class="section-note" id="loan-replay-note"></p>
+        <div class="desk-table-wrap">
+          <table class="desk-table loan-table" data-testid="loan-weekends">
+            <thead><tr><th scope="col">Weekend of</th><th scope="col">Reopen move</th><th scope="col">Health after</th><th scope="col">Result</th></tr></thead>
+            <tbody id="loan-weekend-rows"></tbody>
+          </table>
+        </div>
+        <h3 class="loan-h3">If Monday opens lower</h3>
+        <div class="desk-table-wrap">
+          <table class="desk-table loan-table loan-stress" data-testid="loan-stress">
+            <thead><tr><th scope="col">Every stock opens</th><th scope="col">Health after</th><th scope="col">Result</th></tr></thead>
+            <tbody id="loan-stress-rows"></tbody>
+          </table>
+        </div>
+      </div>
+      <p class="quote-provenance" id="loan-source">Read only. What you type stays in this page. A wallet lookup sends only the address to a public Base RPC. Health is collateral value times the liquidation threshold, divided by debt; liquidation starts at 1.00. The 62.5% threshold is Morpho&rsquo;s on Base for all three stocks; change it if your lender differs. Your link keeps the numbers, not the wallet, so you can check again on Friday.</p>
+    </section>
 
     <section class="evidence-links" aria-labelledby="evidence-heading">
       <h2 id="evidence-heading">Check it</h2>
@@ -395,6 +441,9 @@
   <script src="desk-rule.js"></script>
   <script src="desk.js"></script>
   <script src="live.js"></script>
+  <script src="weekend-moves.js"></script>
+  <script src="loan.js"></script>
+  <script src="loan-page.js"></script>
   <script src="agent-run.js"></script>
   <script src="forecast-record.js"></script>
 </body>

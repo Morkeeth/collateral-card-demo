@@ -171,7 +171,9 @@
 
   function start() {
     if (!el("live")) return;
-    read(window.fetch.bind(window)).then(render, fail);
+    // One read serves the live table and the loan check (loan-page.js).
+    root.StockLiveReading = read(window.fetch.bind(window));
+    root.StockLiveReading.then(render, fail);
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
   else start();

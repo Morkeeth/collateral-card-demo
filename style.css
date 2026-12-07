@@ -579,3 +579,37 @@ input[type="number"]:focus-visible,
 }
 #forecast-notes { margin-top: 0.75rem; }
 .forecast-table .forecast-result { font-weight: 700; }
+
+/* Check your own loan */
+.hero-who { margin: -0.6rem 0 0.7rem; font-size: 1.05rem; }
+.hero-who a { color: var(--base); font-weight: 600; }
+.loan { border-top: 2px solid var(--ink); padding-top: 1.25rem; }
+.loan-form { margin: 0 0 1rem; }
+.loan-wallet { display: flex; flex-direction: column; gap: 0.25rem; margin: 0 0 0.9rem; max-width: 36rem; font-size: 0.95rem; font-weight: 700; }
+.loan-row { display: flex; gap: 0.5rem; }
+.loan-row input { flex: 1; min-width: 0; }
+.loan-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem 1rem; max-width: 44rem; }
+.loan-field { display: flex; flex-direction: column; justify-content: flex-end; gap: 0.25rem; font-size: 0.95rem; font-weight: 700; }
+.loan input { font-family: "IBM Plex Mono", monospace; font-weight: 500; font-variant-numeric: tabular-nums; font-size: 1rem; color: var(--ink); background: var(--paper); border: 1.5px solid var(--ink); border-radius: 0; padding: 0.55rem 0.6rem; min-height: 44px; width: 100%; box-sizing: border-box; }
+.loan input:focus { outline: 2px solid var(--base); outline-offset: 2px; }
+.loan button { font: inherit; font-weight: 700; color: var(--paper); background: var(--ink); border: 0; border-radius: 0; padding: 0 1rem; min-height: 44px; cursor: pointer; white-space: nowrap; }
+.loan button:focus-visible { outline: 2px solid var(--base); outline-offset: 2px; }
+.loan-note { margin: 0.6rem 0 0; font-size: 0.95rem; }
+.loan-note:empty { display: none; }
+.loan[data-state="invalid"] .loan-note, .loan[data-state="failed"] .loan-note { color: var(--liq); }
+.loan-stale { opacity: 0.45; }
+.loan-verdict { font-size: 1.15rem; margin: 0 0 0.9rem; max-width: 44rem; }
+.loan-verdict b { font-family: "Bricolage Grotesque", sans-serif; font-size: clamp(1.6rem, 5vw, 2.2rem); display: block; }
+.loan[data-state="under_floor"] .loan-verdict b, .loan[data-state="liquidatable"] .loan-verdict b { color: var(--liq); }
+.loan-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem 1rem; margin: 0 0 0.9rem; max-width: 44rem; }
+.loan-facts div { border-top: 1px solid var(--line); padding-top: 0.4rem; }
+.loan-facts dt { font-size: 0.9rem; }
+.loan-facts dd { margin: 0; font-family: "IBM Plex Mono", monospace; font-weight: 500; font-variant-numeric: tabular-nums; font-size: 1.05rem; }
+.loan-h3 { font-size: 1.05rem; margin: 1.2rem 0 0.3rem; }
+.loan-table td.loan-warn, .loan-table td.loan-bad { font-weight: 700; }
+.loan-table td.loan-bad { color: var(--liq); }
+@media (max-width: 600px) {
+  .loan-stress th:nth-child(2), .loan-stress td:nth-child(2) { display: table-cell; }
+  .loan-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .loan-facts { grid-template-columns: 1fr; }
+}
