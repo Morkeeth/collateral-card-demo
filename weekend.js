@@ -42,9 +42,9 @@
     const top = latest.round & ((1n << 64n) - 1n);
     if (latest.at < pivot) return { frozen: latest, reopen: null, pivot };
     // Friday evening to Saturday noon: the freeze has begun but the next pivot has not come.
-    // Markets close 20:00 or 21:00 UTC; a pause of over 6 h from then on is the weekend.
+    // Markets close 20:00 or 21:00 UTC; from then on, an hour without an update is the weekend.
     const d = new Date(now * 1000), day = d.getUTCDay(), hour = d.getUTCHours();
-    if (now - latest.at > 6 * HOUR && ((day === 5 && hour >= 20) || day === 6)) return { frozen: latest, reopen: null, pivot };
+    if (now - latest.at > HOUR && ((day === 5 && hour >= 20) || day === 6)) return { frozen: latest, reopen: null, pivot };
     let lo = top > SEARCH_BACK ? top - SEARCH_BACK : 1n, hi = top; // invariant: at(hi) >= pivot
     const id = (n) => (phase << 64n) | n;
     let loR = await readRound(id(lo));

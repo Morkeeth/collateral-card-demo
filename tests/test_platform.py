@@ -94,6 +94,14 @@ class WeekendReaderTest(unittest.TestCase):
         self.assertIsNone(got["reopen"])
         self.assertEqual(got["at"], 1796425308)
 
+    def test_friday_evening_after_an_hour_of_silence(self):
+        # Re-review: Fri 4 Dec 22:00 UTC, last round 20:30 UTC. Already this weekend.
+        got = node("const W=require('./weekend.js');W.findFreeze(async()=>{throw new Error('no search')},"
+                   "{round:(2n<<64n)|2283n,price:134.08,at:1796416200},1796421600)"
+                   ".then(r=>console.log(JSON.stringify({reopen:r.reopen,at:r.frozen.at})))")
+        self.assertIsNone(got["reopen"])
+        self.assertEqual(got["at"], 1796416200)
+
     def test_live_weekend_has_no_reopen(self):
         # Saturday afternoon: the newest round is from Friday, so the weekend is still on.
         got = node("const W=require('./weekend.js');W.findFreeze(async()=>{throw new Error('no search needed')},"

@@ -204,7 +204,8 @@
     li.querySelector(".h-sub").textContent = `${h2(c.health_cautious)} on the Base price`;
     li.dataset.verdict = c.verdict.toLowerCase();
     const fall = c.verdict === "OK" ? `can fall ${(c.fall_to_floor * 100).toFixed(1)}% before your floor` : c.verdict === "LIQUIDATABLE" ? "under 1.00 now" : "under your floor now";
-    li.querySelector(".loan-meta").textContent = `${r.l.units} ${r.l.stock} · ${usd(r.loan.debt)} borrowed · ${fall} · ${usd(c.safe_to_borrow_usd)} safe room`;
+    li.querySelector(".loan-meta").textContent = `${usd(r.loan.debt)} borrowed · ${fall} · ${usd(c.safe_to_borrow_usd)} safe room`;
+    li.querySelector(".loan-meta").title = `${r.l.units} ${r.l.stock} as collateral`;
     const mini = li.querySelector(".mini");
     readWeekend(r.l.stock).then((wk) => {
       const g = W.grade(wk.bars, { units: Number(r.l.units), debt: r.loan.debt, cf: r.loan.cf, floor: store.floor }, wk.frozen.price);
@@ -219,7 +220,7 @@
     for (const w of store.wallets) {
       const li = make("li", "wallet-item");
       const name = make("input", "wallet-name");
-      name.value = w.label || ""; name.placeholder = short(w.address); name.setAttribute("aria-label", `Name for ${w.address}`); name.maxLength = 32;
+      name.value = w.label || ""; name.placeholder = "Name this wallet"; name.setAttribute("aria-label", `Name for ${w.address}`); name.maxLength = 32;
       name.addEventListener("change", () => { w.label = name.value.trim(); save(); route(); });
       const tag = make("span", "label tag", w.signed ? "Connected" : "Watching");
       const addr = make("span", "label addr", w.address);
@@ -453,9 +454,8 @@
           li.append(make("p", "big num", usd(x.room.usd)));
           li.append(make("p", "body", `May borrow up to this much more, as its spending budget. Limited by ${x.room.limited_by}. After a ${ag.rails.gap_pct}% Monday open lower, health would be ${h2(x.room.health_after_gap)}, at or above your ${h2(ag.rails.min_health)} minimum.`));
           li.dataset.kind = "borrow";
-        } else if (x.repay_to_comply > 0 || v.verdict.over_max) {
-          const amount = Math.max(x.repay_to_comply, v.verdict.over_max ? Math.ceil((v.verdict.total_debt - ag.rails.max_borrow) * 100 - 1e-6) / 100 : 0);
-          li.append(make("p", "big num", `Repay ${usd(amount)}`));
+        } else if (x.repay_to_comply > 0) {
+          li.append(make("p", "big num", `Repay ${usd(x.repay_to_comply)}`));
           li.append(make("p", "body", `To get back inside the rails. ${x.refusals.map((f) => f.reason).join(" ")}`));
           li.dataset.kind = "repay";
         } else {
@@ -466,7 +466,14 @@
         ul.append(li);
       }
       if (!v.loans.length) ul.append(make("li", "note", `${ag.name || short(ag.address)} has no Morpho stock loan yet.`));
-      if (v.loans.length > 1) ul.append(make("li", "note", `${ag.name || short(ag.address)}'s max borrow is one budget across its loans; the amounts above already share it.`));
+      if (v.verdict.over_max) { // one figure for the agent, not one per loan
+        const over = Math.ceil((v.verdict.total_debt - ag.rails.max_borrow) * 100 - 1e-6) / 100;
+        const li = make("li", "proposal"); li.dataset.kind = "repay";
+        li.append(make("p", "label case", `${ag.name || short(ag.address)} · all loans`), make("p", "big num", `Repay ${usd(over)}`),
+          make("p", "body", `In total, across its loans, to get under its ${usd(ag.rails.max_borrow)} max borrow. It owes ${usd(v.verdict.total_debt)}.`));
+        ul.append(li);
+      }
+      if (v.loans.length > 1) ul.append(make("li", "note", `${ag.name || short(ag.address)}'s max borrow is one budget across its loans; the borrowing room above already shares it.`));
     }
     sec.dataset.state = "ready";
   }
@@ -546,9 +553,12 @@
     });
     renderWho();
     addEventListener("hashchange", route);
-    setInterval(() => { // read again every 5 minutes while the page is open and visible
-      if (document.hidden) return;
-      walletReads.clear(); weekends.clear(); $("market").dataset.state = "loading"; route();
+    let weekendsAt = Date.now();
+    setInterval(() => { // read again every 5 minutes while the page is open and visible, never mid-edit
+      if (document.hidden || (document.activeElement && document.activeElement.tagName === "INPUT")) return;
+      walletReads.clear();
+      if (Date.now() - weekendsAt > 60 * 60 * 1000) { weekends.clear(); weekendsAt = Date.now(); $("market").dataset.state = "loading"; }
+      if (!location.hash.startsWith("#/agents")) route();
     }, 5 * 60 * 1000);
     route();
   }

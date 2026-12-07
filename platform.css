@@ -105,7 +105,7 @@ main { flex: 1; padding: 0 var(--gut); }
 .loan[data-verdict="under_floor"] .h-num { color: var(--under); }
 .loan[data-verdict="at_risk"] .h-num, .loan[data-verdict="liquidatable"] .h-num { color: var(--liq); text-decoration: underline; }
 .loan .mini { grid-area: code; }
-.loan-meta { grid-area: meta; text-transform: none; letter-spacing: 0.02em; font-size: 12px; }
+.loan-meta { grid-area: meta; text-transform: none; letter-spacing: 0; font: 400 15px/1.4 var(--sans); }
 .go { grid-area: go; justify-self: end; width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--cream-3); display: grid; place-items: center; }
 .loan-link:hover .go { background: var(--cream); color: var(--ink); border-color: var(--cream); }
 .wallet-list { margin-top: 40px; display: grid; gap: 4px; }
