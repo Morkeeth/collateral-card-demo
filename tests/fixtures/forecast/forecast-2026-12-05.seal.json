@@ -1,0 +1,8 @@
+{
+ "file": "forecast-2026-12-05.json",
+ "sha256": "0092ae7159e41a19c4148cb7c529650bd49427f7b9fd4fc19dd438d238d208f0",
+ "sealed_at_utc": "2026-12-06T23:30:04+00:00",
+ "status": "SEALED",
+ "reasons": [],
+ "attestation": "self-attested: only the local clock and this file. A public timestamp of the sha256 before weekend.monday_utc is needed for anyone else to trust it."
+}

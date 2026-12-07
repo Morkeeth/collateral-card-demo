@@ -1,0 +1,82 @@
+{
+ "backtest": {
+  "band_pts": 0.71,
+  "band_quantile": 0.8,
+  "max_abs_miss_pts": 2.43,
+  "mean_abs_miss_pts": 0.51,
+  "n": 24,
+  "sign_agree": 20
+ },
+ "block": 67047137,
+ "caveat": "Backtest used the last hourly DEX close before Monday 00:00 UTC. This forecast uses one slot0 spot read. Only NVDAc, TSLAc and AAPLc have a backtest, so no other token gets a band.",
+ "chain_id": 8453,
+ "hit_rule": "abs(actual_jump_pct - predicted_jump_pct) <= band_pts",
+ "made_at_utc": "2026-12-06T23:30:03+00:00",
+ "rpc": "https://base-rpc.publicnode.com",
+ "schema": "base-weekend-forecast/1",
+ "target": "first Chainlink round of each feed with updatedAt >= weekend.monday_utc",
+ "tokens": {
+  "AAPLc": {
+   "aave_oracle_price": 346.13314,
+   "band_high_pct": 0.75,
+   "band_low_pct": -0.67,
+   "band_pts": 0.71,
+   "dex_spot_price": 346.260244,
+   "dex_vs_aave_oracle_pct": 0.04,
+   "feed": "0x787f13dEa48Db0897CbCDD985de77809D837F988",
+   "frozen_before_saturday": true,
+   "frozen_price": 346.13314,
+   "frozen_round": 36893488147419103910,
+   "frozen_updated_at": 1796410151,
+   "frozen_updated_at_utc": "2026-12-04T18:49:11+00:00",
+   "pool": "0xf5fcb9cdafce67d50afef298f88e709d2b946ba6",
+   "predicted_jump_pct": 0.04,
+   "predicted_reopen_price": 346.2602,
+   "stock_decimals": 8,
+   "stock_token": "0xb200000000000000000000c2e324d24d7eecd1fb"
+  },
+  "NVDAc": {
+   "aave_oracle_price": 134.079488,
+   "band_high_pct": 4.73,
+   "band_low_pct": 3.31,
+   "band_pts": 0.71,
+   "dex_spot_price": 139.473438,
+   "dex_vs_aave_oracle_pct": 4.02,
+   "feed": "0x04689a41629776563E6822F76f2e57D148d28513",
+   "frozen_before_saturday": true,
+   "frozen_price": 134.079488,
+   "frozen_round": 36893488147419105462,
+   "frozen_updated_at": 1796425308,
+   "frozen_updated_at_utc": "2026-12-04T23:01:48+00:00",
+   "pool": "0xf668e21993f0acd7ab00bb1cfbaed0df28a3c8ec",
+   "predicted_jump_pct": 4.02,
+   "predicted_reopen_price": 139.4734,
+   "stock_decimals": 8,
+   "stock_token": "0xb20000000000000000000078ee7ce2fe4908108c"
+  },
+  "TSLAc": {
+   "aave_oracle_price": 405.884,
+   "band_high_pct": 2.88,
+   "band_low_pct": 1.46,
+   "band_pts": 0.71,
+   "dex_spot_price": 414.685007,
+   "dex_vs_aave_oracle_pct": 2.17,
+   "feed": "0xFaf869185383a24F8cb00e27BdA6b63B9905DCb4",
+   "frozen_before_saturday": true,
+   "frozen_price": 405.884,
+   "frozen_round": 36893488147419105062,
+   "frozen_updated_at": 1796425836,
+   "frozen_updated_at_utc": "2026-12-04T23:10:36+00:00",
+   "pool": "0x7a33000372f3f028f074182ccb9d16cbeefbf920",
+   "predicted_jump_pct": 2.17,
+   "predicted_reopen_price": 414.685,
+   "stock_decimals": 8,
+   "stock_token": "0xb2000000000000000000001e800a7f5189430cd0"
+  }
+ },
+ "weekend": {
+  "expected_reopen_note": "First post-weekend round came at Mon 00:00 UTC before 1 Nov 2026 and at 01:00 UTC after.",
+  "monday_utc": "2026-12-07T00:00:00+00:00",
+  "saturday_utc": "2026-12-05T00:00:00+00:00"
+ }
+}

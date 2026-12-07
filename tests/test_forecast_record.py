@@ -1,7 +1,8 @@
 """Last weekend's forecast against the reopen: the record copies the forecaster's files, never flatters them.
 
 Guard: the block may never call the forecast checked, accurate or reliable, and must state hits over total.
-The fixtures in tests/fixtures/forecast/ are byte copies of the forecaster's 28 Nov score, seal and forecast.
+The fixtures in tests/fixtures/forecast/ are copies of the forecaster's 28 Nov and 5 Dec score, seal and forecast
+(the 5 Dec score and forecast with one internal note name removed). The page shows the latest, 5 Dec.
 """
 import datetime as dt
 import json
@@ -41,7 +42,7 @@ class RecordTest(unittest.TestCase):
         self.assertEqual(fr.build(FIX, now), SAVED)
 
     def test_figures_are_the_score_file_figures(self):
-        score = json.loads((FIX / "forecast-2026-11-28.score.json").read_text())
+        score = json.loads((FIX / "forecast-2026-12-05.score.json").read_text())
         latest = SAVED["latest"]
         self.assertEqual((latest["hits"], latest["total"]), (score["summary"]["hits"], 3))
         self.assertEqual(latest["seal_status"], score["seal"]["status"])
@@ -53,12 +54,11 @@ class RecordTest(unittest.TestCase):
             self.assertEqual(row["band"], f"±{t['band_pts']:.2f} pts")
             self.assertEqual(row["reopen_price"], f"{t['reopen_price']:.2f}")
 
-    def test_28_nov_shows_0_of_3_late_and_the_old_baseline(self):
+    def test_5_dec_shows_1_of_3_sealed_and_the_full_tally(self):
         lines = " ".join(SAVED["latest"]["lines"])
-        self.assertIn("0 of 3 inside the band", lines)
-        self.assertIn("LATE", lines)
-        self.assertIn("9 days old", lines)
-        self.assertIn("All scored weekends: 0 of 3 inside the band.", SAVED["record_line"])
+        self.assertIn("Weekend of 5 Dec: 1 of 3 inside the band.", lines)
+        self.assertIn("SEALED", lines)
+        self.assertIn("All scored weekends: 1 of 6 inside the band.", SAVED["record_line"])
 
     def test_saved_copy_passes_the_guard(self):
         self.assertEqual(fr.copy_problems(block_text(SAVED)), [])
@@ -68,11 +68,11 @@ class RecordTest(unittest.TestCase):
         for word in ("checked", "Accurate", "reliable"):
             self.assertTrue(fr.copy_problems(good + f" A {word} forecast."), word)
         self.assertIn("leaves out the 'N of M inside the band' line",
-                      fr.copy_problems(good.replace("0 of 3 inside the band", "no hits")))
+                      fr.copy_problems(good.replace("1 of 3 inside the band", "no hits").replace("1 of 6 inside the band", "no hits")))
 
     def test_generator_refuses_to_write_flattering_copy(self):
         with tempfile.TemporaryDirectory() as d:
-            for p in FIX.iterdir():
+            for p in FIX.glob("forecast-2026-11-28*"):  # the LATE seal carries a reason line
                 shutil.copy(p, d)
             old = fr.plain_reason
             fr.plain_reason = lambda r: "the forecast was checked and reliable"
@@ -83,16 +83,16 @@ class RecordTest(unittest.TestCase):
                 fr.plain_reason = old
 
     def test_this_weekend_reads_not_sealed_then_pending(self):
-        now = dt.datetime(2026, 12, 6, 23, 45, tzinfo=dt.timezone.utc)
+        now = dt.datetime(2026, 12, 13, 23, 45, tzinfo=dt.timezone.utc)
         with tempfile.TemporaryDirectory() as d:
             for p in FIX.iterdir():
                 shutil.copy(p, d)
             self.assertIn("not sealed yet", fr.build(Path(d), now)["upcoming"])
-            seal = {"file": "forecast-2026-12-05.json", "sha256": "00", "status": "SEALED",
-                    "sealed_at_utc": "2026-12-06T23:30:04+00:00", "reasons": []}
-            (Path(d) / "forecast-2026-12-05.seal.json").write_text(json.dumps(seal))
+            seal = {"file": "forecast-2026-12-12.json", "sha256": "00", "status": "SEALED",
+                    "sealed_at_utc": "2026-12-13T23:30:04+00:00", "reasons": []}
+            (Path(d) / "forecast-2026-12-12.seal.json").write_text(json.dumps(seal))
             up = fr.build(Path(d), now)["upcoming"]
-            self.assertIn("pending, sealed Sun 6 Dec 23:30 UTC, seal SEALED", up)
+            self.assertIn("pending, sealed Sun 13 Dec 23:30 UTC, seal SEALED", up)
 
 
 class Quiet(SimpleHTTPRequestHandler):
@@ -147,13 +147,13 @@ class ForecastBlockPageTest(unittest.TestCase):
             with self.subTest(viewport=name):
                 b = self.block(w, h)
                 self.assertEqual(fr.copy_problems(b["text"]), [], b["text"])
-                for s in ("0 of 3 inside the band", "LATE", "MISS", "+16.72%", "±0.71 pts", "not sealed yet"):
+                for s in ("1 of 3 inside the band", "SEALED", "HIT", "MISS", "+2.18%", "±0.71 pts", "not sealed yet"):
                     self.assertIn(s, b["text"])
                 self.assertGreater(b["top"], h, "the block must sit below the first screen")
 
     def test_page_guard_catches_flattering_copy(self):
         bad = json.loads(json.dumps(SAVED))
-        bad["latest"]["lines"][0] = "Weekend of 28 Nov: a checked forecast."
+        bad["latest"]["lines"][0] = "Weekend of 5 Dec: a checked forecast."
         bad["record_line"] = "All scored weekends: see above."
         text = self.block(390, 660, record=bad)["text"]
         problems = fr.copy_problems(text)

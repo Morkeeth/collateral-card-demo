@@ -2,56 +2,59 @@
  "schema": "stock-desk/forecast-record/1",
  "heading": "Last weekend's forecast against the reopen",
  "intro": "Each weekend the forecaster predicts the jump in the lending price when it reopens on Sunday night, with a band, and seals the forecast before the reopen. Here is how the latest one scored.",
- "upcoming": "This weekend (5 Dec): not sealed yet. The seal is due Sunday 23:30 UTC, and the score on Monday from 02:00 UTC.",
+ "upcoming": "This weekend (12 Dec): not sealed yet. The seal is due Sunday 23:30 UTC, and the score on Monday from 02:00 UTC.",
  "latest": {
-  "weekend": "2026-11-28",
-  "hits": 0,
+  "weekend": "2026-12-05",
+  "hits": 1,
   "total": 3,
   "pending": 0,
-  "seal_status": "LATE",
-  "sealed_at": "Mon 23 Nov 00:30 UTC",
-  "scored_at": "Mon 30 Nov 07:00 UTC",
+  "seal_status": "SEALED",
+  "sealed_at": "Sun 6 Dec 23:30 UTC",
+  "scored_at": "Mon 7 Dec 02:00 UTC",
   "rows": [
    {
     "stock": "AAPLc",
-    "predicted": "+0.73%",
+    "predicted": "+0.04%",
     "band": "±0.71 pts",
-    "reopen_price": "358.79",
-    "actual": "+3.91%",
-    "miss": "3.18 pts",
-    "result": "MISS"
+    "reopen_price": "346.90",
+    "actual": "+0.22%",
+    "miss": "0.18 pts",
+    "result": "HIT"
    },
    {
     "stock": "NVDAc",
-    "predicted": "+3.38%",
+    "predicted": "+4.02%",
     "band": "±0.71 pts",
-    "reopen_price": "151.53",
-    "actual": "+16.72%",
-    "miss": "13.34 pts",
+    "reopen_price": "137.00",
+    "actual": "+2.18%",
+    "miss": "1.84 pts",
     "result": "MISS"
    },
    {
     "stock": "TSLAc",
-    "predicted": "+3.06%",
+    "predicted": "+2.17%",
     "band": "±0.71 pts",
-    "reopen_price": "402.99",
-    "actual": "+14.99%",
-    "miss": "11.93 pts",
+    "reopen_price": "410.10",
+    "actual": "+1.04%",
+    "miss": "1.13 pts",
     "result": "MISS"
    }
   ],
   "lines": [
-   "Weekend of 28 Nov: 0 of 3 inside the band. Seal: LATE.",
-   "This forecast was made on 23 Nov, 7 days before the reopen, from lending prices last set on 20 Nov. So it measured the jump from a price 9 days old.",
-   "Seal LATE: it was written before Saturday 00:00 UTC, while the lending prices could still move. So it is not a forecast made inside the weekend."
+   "Weekend of 5 Dec: 1 of 3 inside the band. Seal: SEALED."
   ],
   "sources": {
-   "forecast-2026-11-28.score.json": "ceccb4ed8487b90fc76a8d0cafc4cb59186b5d810c69f07332ae24cfa13f6d91",
-   "forecast-2026-11-28.json": "7faa9fb49e45846cd9bbc9a0163607108e18b2a27308526f3576d9afb417a884",
-   "forecast-2026-11-28.seal.json": "ab3748ec2b1a40b31c8e554920137c85f69b71cf196fcdc4d15ee577d5ed117e"
+   "forecast-2026-12-05.score.json": "0f753a19bc30953600aaeb349ca58501db5e0cdeef410e3c7dc1755644cde801",
+   "forecast-2026-12-05.json": "145c05a2d53dcf4d1027920476921dde6bbe1ffa681fe3cf6cee31ee34ca6447",
+   "forecast-2026-12-05.seal.json": "0247f1825f708007c93b0885808e356eedea57f9a85f8f35b93f1e1cc44630e9"
   }
  },
- "record_line": "All scored weekends: 0 of 3 inside the band.",
- "older": [],
- "built_at_utc": "2026-12-05T10:15:00+00:00"
+ "record_line": "All scored weekends: 1 of 6 inside the band.",
+ "older": [
+  {
+   "weekend": "2026-11-28",
+   "line": "Weekend of 28 Nov: 0 of 3 inside the band. Seal: LATE."
+  }
+ ],
+ "built_at_utc": "2026-12-07T19:48:21+00:00"
 }
