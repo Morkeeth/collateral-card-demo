@@ -53,8 +53,12 @@
  "older": [
   {
    "weekend": "2026-11-28",
-   "line": "Weekend of 28 Nov: 0 of 3 inside the band. Seal: LATE."
+   "line": "Weekend of 28 Nov: 0 of 3 inside the band. Seal: LATE.",
+   "notes": [
+    "This forecast was made on 23 Nov, 7 days before the reopen, from lending prices last set on 20 Nov. So it measured the jump from a price 9 days old.",
+    "Seal LATE: it was written before Saturday 00:00 UTC, while the lending prices could still move. So it is not a forecast made inside the weekend."
+   ]
   }
  ],
- "built_at_utc": "2026-12-07T19:48:21+00:00"
+ "built_at_utc": "2026-12-07T20:01:05+00:00"
 }

@@ -143,11 +143,11 @@ def build(src, now):
         "upcoming": upcoming,
         "latest": latest,
         "record_line": f"All scored weekends: {hits} of {total} inside the band.",
-        "older": [{"weekend": w["weekend"], "line": w["lines"][0]} for w in scored[:-1]],
+        "older": [{"weekend": w["weekend"], "line": w["lines"][0], "notes": w["lines"][1:]} for w in scored[:-1]],
         "built_at_utc": now.isoformat(),
     }
     text = " ".join([record["heading"], record["intro"], upcoming or "", record["record_line"],
-                     " ".join(latest["lines"])] + [o["line"] for o in record["older"]])
+                     " ".join(latest["lines"])] + [" ".join([o["line"]] + o["notes"]) for o in record["older"]])
     problems = copy_problems(text)
     if problems:
         raise SystemExit("refusing to write the record: " + "; ".join(problems))

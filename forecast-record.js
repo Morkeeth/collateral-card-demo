@@ -32,6 +32,10 @@
       document.getElementById("forecast-table").hidden = false;
       const notes = document.getElementById("forecast-notes");
       for (const line of latest.lines.slice(1)) notes.append(el("p", line, "section-note"));
+      // Every weekend in the tally is shown, with its caveats, so the total can be read.
+      for (const o of rec.older || []) {
+        notes.append(el("p", [o.line].concat(o.notes || []).join(" "), "section-note forecast-older"));
+      }
       const record = document.getElementById("forecast-record");
       record.textContent = [rec.record_line, rec.upcoming].filter(Boolean).join(" ");
       document.getElementById("forecast-sealed").textContent =

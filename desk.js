@@ -38,9 +38,11 @@
     if (capLimit) return `Over the owner's ${capLimit} weekly limit. Full ${full} at reopen: health ${h}.`;
     if (d.action === "ALLOW") return `At reopen: health ${h}, ${side}.${under ? " A miss." : ""}`;
     const first = d.action === "REFUSE" ? `${d.reason} ` : "";
-    const kept = `${a.with_desk.health}${a.floor_breached_with_desk ? ", also under" : ""}`;
-    const desk = d.action === "CUT" ? ` Cut amount: ${kept}.` : ` Spending nothing: ${kept}.`;
-    return `${first}Full ${full} at reopen: health ${h}, ${side}.${desk}${under ? "" : " A false alarm."}`;
+    const keptSide = a.floor_breached_with_desk ? "still under" : "above";
+    const desk = d.action === "CUT"
+      ? `Cut to ${money.format(Number(d.allowed_usd))} keeps health at ${a.with_desk.health} at reopen, ${keptSide} the ${a.floor} floor.`
+      : `Spending nothing keeps health at ${a.with_desk.health} at reopen, ${keptSide} the ${a.floor} floor.`;
+    return `${first}${desk} The full ${full} would leave ${h}, ${side}.${under ? "" : " A false alarm."}`;
   }
 
   function ask(r) {

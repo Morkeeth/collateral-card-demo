@@ -59,6 +59,9 @@ class RecordTest(unittest.TestCase):
         self.assertIn("Weekend of 5 Dec: 1 of 3 inside the band.", lines)
         self.assertIn("SEALED", lines)
         self.assertIn("All scored weekends: 1 of 6 inside the band.", SAVED["record_line"])
+        older = " ".join([SAVED["older"][0]["line"]] + SAVED["older"][0]["notes"])
+        self.assertIn("Weekend of 28 Nov: 0 of 3 inside the band. Seal: LATE.", older)
+        self.assertIn("9 days old", older)
 
     def test_saved_copy_passes_the_guard(self):
         self.assertEqual(fr.copy_problems(block_text(SAVED)), [])
@@ -147,7 +150,8 @@ class ForecastBlockPageTest(unittest.TestCase):
             with self.subTest(viewport=name):
                 b = self.block(w, h)
                 self.assertEqual(fr.copy_problems(b["text"]), [], b["text"])
-                for s in ("1 of 3 inside the band", "SEALED", "HIT", "MISS", "+2.18%", "±0.71 pts", "not sealed yet"):
+                for s in ("1 of 3 inside the band", "SEALED", "HIT", "MISS", "+2.18%", "±0.71 pts", "not sealed yet",
+                          "Weekend of 28 Nov: 0 of 3", "9 days old", "1 of 6 inside the band"):
                     self.assertIn(s, b["text"])
                 self.assertGreater(b["top"], h, "the block must sit below the first screen")
 
@@ -155,6 +159,7 @@ class ForecastBlockPageTest(unittest.TestCase):
         bad = json.loads(json.dumps(SAVED))
         bad["latest"]["lines"][0] = "Weekend of 5 Dec: a checked forecast."
         bad["record_line"] = "All scored weekends: see above."
+        bad["older"] = []
         text = self.block(390, 660, record=bad)["text"]
         problems = fr.copy_problems(text)
         self.assertIn("says 'checked'", problems)
