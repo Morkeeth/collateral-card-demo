@@ -239,8 +239,9 @@
     const reads = await Promise.all(Live.STOCKS.map((s) => readWeekend(s.stock).then((wk) => ({ s, wk }), () => ({ s, wk: null }))));
     box.replaceChildren();
     const ok = reads.filter((x) => x.wk);
-    const span = { from: Math.min(...ok.map((x) => x.wk.bars.length ? x.wk.bars[0].t : Infinity)),
-                   to: Math.max(...ok.map((x) => x.wk.bars.length ? x.wk.bars[x.wk.bars.length - 1].t : -Infinity)) };
+    let span = { from: Math.min(...ok.map((x) => x.wk.bars.length ? x.wk.bars[0].t : Infinity)),
+                 to: Math.max(...ok.map((x) => x.wk.bars.length ? x.wk.bars[x.wk.bars.length - 1].t : -Infinity)) };
+    if (span.to - span.from > 4 * 86400) span = { from: NaN }; // stocks on different weekends: no shared axis
     for (const { s, wk } of ok) {
       const row = make("div", "market-row");
       const code = make("div", "code");
@@ -283,9 +284,9 @@
     if (!r) {
       $("wk-head").textContent = store.wallets.length ? `No loan against ${pick} in your wallets.` : `${pick}, ${wk.live ? "this" : "last"} weekend.`;
     } else if (s.under_floor_hours === 0) {
-      $("wk-head").textContent = `At ${wk.live ? "this" : "last"} weekend's prices, this loan held your floor every hour.`;
+      $("wk-head").textContent = wk.live ? "So far this weekend, this loan has held your floor every hour." : "At last weekend's prices, this loan held your floor every hour.";
     } else {
-      $("wk-head").textContent = `At ${wk.live ? "this" : "last"} weekend's prices, this loan was under your floor for ${s.under_floor_hours} of ${g.length} hours.`;
+      $("wk-head").textContent = wk.live ? `So far this weekend, this loan has been under your floor for ${s.under_floor_hours} of ${g.length} hours.` : `At last weekend's prices, this loan was under your floor for ${s.under_floor_hours} of ${g.length} hours.`;
     }
     $("wk-lede").textContent = `Your lender's price for ${pick} stood at $${wk.frozen.price.toFixed(2)} for ${wk.live ? "the last " : ""}${span}. Base traded on. Each bar is the Base pool price at one hour against that frozen price: above the line when higher, below when lower. ${loan ? "Its colour is where that hour left this loan, at today's size, against your floor: on the lower of the frozen price and the Base price less a 0.71 point margin." : ""}`;
     const facts = $("wk-facts");

@@ -24,6 +24,9 @@ HOSTS = ("https://mainnet.base.org/**", "https://mainnet.base.org", "https://bas
 W8E, W3D, WFEED, WDEAD = FIX["wallets"]
 NODE = shutil.which("node")
 FIX_TIME = 1796682751
+# Base as of Sat 5 Dec 2026 18:00 UTC, mid-weekend (recorded by record_platform.js 1796493600).
+SAT = json.loads((ROOT / "tests" / "fixtures" / "platform-rpc-at-1796493600.json").read_text())
+SAT_TIME = 1796493600
 
 try:
     from playwright.sync_api import sync_playwright
@@ -88,7 +91,7 @@ class WeekendReaderTest(unittest.TestCase):
         self.assertAlmostEqual(got["health"], 134.08 * 5.30884647 * 0.625 / 301.39, places=9)
         self.assertEqual(got["cls"], "under")  # 1.476 on the frozen price; the pool alone would say 1.54
 
-    def test_friday_night_is_this_weekend_not_last(self):
+    def test_saturday_morning_is_this_weekend(self):
         # Cold review S7: Sat 5 Dec 06:00 UTC, last round Fri 4 Dec 23:01 UTC. The freeze is the current one.
         got = node("const W=require('./weekend.js');W.findFreeze(async()=>{throw new Error('no search')},"
                    "{round:(2n<<64n)|2283n,price:134.08,at:1796425308},1796450400)"
@@ -96,13 +99,15 @@ class WeekendReaderTest(unittest.TestCase):
         self.assertIsNone(got["reopen"])
         self.assertEqual(got["at"], 1796425308)
 
-    def test_friday_evening_after_an_hour_of_silence(self):
-        # Re-review: Fri 4 Dec 22:00 UTC, last round 20:30 UTC. Already this weekend.
-        got = node("const W=require('./weekend.js');W.findFreeze(async()=>{throw new Error('no search')},"
+    def test_friday_evening_still_shows_last_weekend(self):
+        # Fri 4 Dec 22:00 UTC, last round 20:30 UTC: rounds still came at 23:01, so not yet the weekend.
+        # The search bracket is the previous Saturday; the stub answers it with a round before that pivot.
+        got = node("const W=require('./weekend.js');"
+                   "W.findFreeze(async(n)=>({round:n,price:1,at:1795800000}),"
                    "{round:(2n<<64n)|2283n,price:134.08,at:1796416200},1796421600)"
-                   ".then(r=>console.log(JSON.stringify({reopen:r.reopen,at:r.frozen.at})))")
-        self.assertIsNone(got["reopen"])
-        self.assertEqual(got["at"], 1796416200)
+                   ".then(r=>console.log(JSON.stringify({pivot:r.pivot,reopen:!!r.reopen})))")
+        self.assertEqual(got["pivot"], 1795867200)  # Sat 28 Nov 12:00 UTC
+        self.assertTrue(got["reopen"])
 
     def test_live_weekend_has_no_reopen(self):
         # Saturday afternoon: the newest round is from Friday, so the weekend is still on.
@@ -211,7 +216,8 @@ class Quiet(SimpleHTTPRequestHandler):
         pass
 
 
-def stub(page, mode="ok"):
+def stub(page, mode="ok", fix=None):
+    fix = fix or FIX
     seen = []
 
     def handle(route):
@@ -219,7 +225,7 @@ def stub(page, mode="ok"):
         seen.append(body)
         if mode == "fail":
             return route.fulfill(status=503, body="down", headers={"Access-Control-Allow-Origin": "*"})
-        a = FIX["answers"].get(body)
+        a = fix["answers"].get(body)
         if a is None:
             return route.fulfill(status=500, body="not in fixture", headers={"Access-Control-Allow-Origin": "*"})
         route.fulfill(status=200, content_type="application/json", body=json.dumps(a), headers={"Access-Control-Allow-Origin": "*"})
@@ -262,17 +268,17 @@ class PlatformPageTest(unittest.TestCase):
         cls.server.shutdown()
         cls.server.server_close()
 
-    def open(self, width=1440, mode="ok", hash_="", eth=False, later_s=0):
+    def open(self, width=1440, mode="ok", hash_="", eth=False, later_s=0, fix=None, at=FIX_TIME):
         ctx = self.browser.new_context(viewport={"width": width, "height": 900})
         # The fixture was read at Base block time 1796682751 (Mon 7 Dec 22:32 UTC). Pin the page's
         # clock there, so "frozen" (no lending update for an hour) means the same on every run.
-        ctx.clock.set_fixed_time(datetime.fromtimestamp(FIX_TIME + later_s, timezone.utc))
+        ctx.clock.set_fixed_time(datetime.fromtimestamp(at + later_s, timezone.utc))
         if eth:
             ctx.add_init_script(ETH_STUB)
         page = ctx.new_page()
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
-        stub(page, mode)
+        stub(page, mode, fix)
         page.goto(self.url + hash_)
         self.addCleanup(ctx.close)
         return page, errors
@@ -415,6 +421,31 @@ class PlatformPageTest(unittest.TestCase):
         page.goto(self.url + "#/room")
         page.wait_for_selector("#view-room[data-state=ready]")
         self.assertIn("Repay $41.98", page.inner_text("#proposals"))
+
+    def test_mid_weekend_on_a_real_saturday(self):
+        # Base as it was on Sat 5 Dec 18:00 UTC: lending prices frozen since Friday, pool trading on.
+        for width in (390, 1440):
+            with self.subTest(width=width):
+                page, errors = self.open(width, fix=SAT, at=SAT_TIME)
+                page.wait_for_selector("#market[data-state=ready]")
+                self.assertEqual(page.inner_text("#market-cap"), "THIS WEEKEND ON BASE, LIVE")
+                self.assertIn("have not moved since the last update before the weekend", page.inner_text("#market-note"))
+                bars = [int(x) for x in page.eval_on_selector_all("#market-rows .code", "els => els.map(e => e.dataset.bars)")]
+                self.assertEqual(bars, [19, 19, 24])
+                self.add(page, W3D)
+                page.wait_for_selector("#view-overview[data-state=ready]")
+                self.assertIn("The lending price is frozen now", page.inner_text("#ov-lede"))
+                self.assertEqual(page.inner_text("#ov-head"), "1 loan, $301.35 borrowed.")
+                page.click(".loan-link")
+                page.wait_for_selector("#view-weekend[data-state=ready]")
+                self.assertEqual(page.inner_text("#wk-head"), "So far this weekend, this loan has held your floor every hour.")
+                self.assertIn("for the last", page.inner_text("#wk-lede"))
+                facts = page.inner_text("#wk-facts")
+                self.assertIn("REOPENS", facts)
+                self.assertIn("Sunday night", facts)
+                self.assertEqual(page.inner_text("#wk-to"), "NOW")
+                self.no_sideways(page)
+                self.assertEqual(errors, [])
 
     def test_sign_in_with_a_browser_wallet(self):
         page, _ = self.open(eth=True)

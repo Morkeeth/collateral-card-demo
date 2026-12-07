@@ -41,10 +41,11 @@
     const phase = latest.round >> 64n;
     const top = latest.round & ((1n << 64n) - 1n);
     if (latest.at < pivot) return { frozen: latest, reopen: null, pivot };
-    // Friday evening to Saturday noon: the freeze has begun but the next pivot has not come.
-    // Markets close 20:00 or 21:00 UTC; from then on, an hour without an update is the weekend.
-    const d = new Date(now * 1000), day = d.getUTCDay(), hour = d.getUTCHours();
-    if (now - latest.at > HOUR && ((day === 5 && hour >= 20) || day === 6)) return { frozen: latest, reopen: null, pivot };
+    // Saturday before noon UTC: the freeze has begun but the pivot has not come. No feed updates
+    // on a Saturday, so the newest round is the frozen price. On Friday evening the page still
+    // shows last weekend: feeds post rounds after the close (23:01 and 23:10 UTC on 4 Dec), so an
+    // hour of silence there is not yet the weekend.
+    if (new Date(now * 1000).getUTCDay() === 6 && now - latest.at > HOUR) return { frozen: latest, reopen: null, pivot };
     let lo = top > SEARCH_BACK ? top - SEARCH_BACK : 1n, hi = top; // invariant: at(hi) >= pivot
     const id = (n) => (phase << 64n) | n;
     let loR = await readRound(id(lo));
