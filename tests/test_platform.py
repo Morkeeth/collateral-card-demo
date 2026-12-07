@@ -6,6 +6,7 @@ Decimal math. The weekend reader and the page replay real Base answers read on 7
 touches the network.
 """
 import json
+from datetime import datetime, timezone
 import shutil
 import socket
 import subprocess
@@ -22,6 +23,7 @@ HOSTS = ("https://mainnet.base.org/**", "https://mainnet.base.org", "https://bas
          "https://base-rpc.publicnode.com")
 W8E, W3D, WFEED, WDEAD = FIX["wallets"]
 NODE = shutil.which("node")
+FIX_TIME = 1796682751
 
 try:
     from playwright.sync_api import sync_playwright
@@ -260,8 +262,11 @@ class PlatformPageTest(unittest.TestCase):
         cls.server.shutdown()
         cls.server.server_close()
 
-    def open(self, width=1440, mode="ok", hash_="", eth=False):
+    def open(self, width=1440, mode="ok", hash_="", eth=False, later_s=0):
         ctx = self.browser.new_context(viewport={"width": width, "height": 900})
+        # The fixture was read at Base block time 1796682751 (Mon 7 Dec 22:32 UTC). Pin the page's
+        # clock there, so "frozen" (no lending update for an hour) means the same on every run.
+        ctx.clock.set_fixed_time(datetime.fromtimestamp(FIX_TIME + later_s, timezone.utc))
         if eth:
             ctx.add_init_script(ETH_STUB)
         page = ctx.new_page()
@@ -396,6 +401,20 @@ class PlatformPageTest(unittest.TestCase):
                 self.assertIn("Limited by max borrow", page.inner_text("#proposals"))
                 self.no_sideways(page)
                 self.assertEqual(errors, [])
+
+    def test_frozen_lending_price_uses_the_pool_less_the_margin(self):
+        # Two hours after the newest lending update, the page treats the price as frozen: NVDAc uses
+        # the pool 131.24 less 0.71%, 130.31, under the lending 130.60. 301.39 - 5.30884647 x 130.31
+        # x 0.625 x 0.9 / 1.5 = 41.98 (rounded up to the cent).
+        page, _ = self.open(later_s=2 * 3600)
+        self.add(page, W8E)
+        page.goto(self.url + "#/agents")
+        page.fill("#add-agent input[name=address]", W3D)
+        page.click("#add-agent .arrow")
+        page.wait_for_selector(".verdict")
+        page.goto(self.url + "#/room")
+        page.wait_for_selector("#view-room[data-state=ready]")
+        self.assertIn("Repay $41.98", page.inner_text("#proposals"))
 
     def test_sign_in_with_a_browser_wallet(self):
         page, _ = self.open(eth=True)
