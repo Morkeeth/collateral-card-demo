@@ -8,6 +8,7 @@
   const FIELDS = ["NVDAc", "TSLAc", "AAPLc", "debt", "cf", "floor"];
   const STRESS = [-5, -10, -20, -30];
   let live = null;
+  let marketCap = null; // { stock, available } from the last Morpho read
 
   const fmtUsd = (x) => "$" + x.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const fmtH = (h) => (Number.isFinite(h) ? (Math.floor(h * 100) / 100).toFixed(2) : "no debt");
@@ -71,20 +72,26 @@
     if (!live) return;
     const loan = got.loan;
     const p = prices();
-    const c = L.check(loan, p, live.frozen);
+    const onlyStock = L.ORDER.filter((s) => loan.units[s] > 0);
+    const cap = marketCap && onlyStock.length === 1 && onlyStock[0] === marketCap.stock ? Number(marketCap.available) : null;
+    const c = L.check(loan, p, live.frozen, cap);
 
     const hl = c.health_lender, hc = c.health_cautious;
-    el("loan-health").textContent = c.verdict === "NO_DEBT" ? "No debt" : `Health ${fmtH(c.health)}`;
+    el("loan-health").textContent = c.verdict === "NO_DEBT" ? "No debt" : `Health ${fmtH(hl)}`;
+    const atPool = `At the Base trading price${live.frozen ? ", less a 0.71 point margin for error" : ""}, it is ${fmtH(hc)}.`;
     const why = {
       NO_DEBT: "Nothing to liquidate.",
-      OK: live.frozen ? `Your lender sees ${fmtH(hl)} on its last price. On the Base pool price, less the 0.71 point error band, it is ${fmtH(hc)}. Your floor is ${loan.floor.toFixed(2)}.` : `Above your ${loan.floor.toFixed(2)} floor. Your lender sees ${fmtH(hl)}.`,
-      UNDER_FLOOR: `Under your ${loan.floor.toFixed(2)} floor. Your lender sees ${fmtH(hl)}; the lower price gives ${fmtH(hc)}. Repay before you borrow more.`,
-      LIQUIDATABLE: `Under 1.00 on the lower price: liquidation can start. Your lender sees ${fmtH(hl)}.`,
+      OK: `That is your lender's number: it liquidates under 1.00. ${atPool} Both are above your ${loan.floor.toFixed(2)} safety floor.`,
+      UNDER_FLOOR: `That is your lender's number: it liquidates under 1.00. ${atPool} You are under your own ${loan.floor.toFixed(2)} safety floor. Repay before you borrow more.`,
+      AT_RISK: `Your lender cannot liquidate yet: it liquidates under 1.00 on its own price. ${atPool} When the lender's price catches up, liquidation can start. Repay now.`,
+      LIQUIDATABLE: "Under 1.00 on your lender's own price: liquidation can start now.",
     }[c.verdict];
     el("loan-health-why").textContent = why;
     el("loan-fall-floor").textContent = c.verdict === "NO_DEBT" ? "n/a" : c.verdict === "OK" ? `${fmtPct(c.fall_to_floor)} before your floor` : "Already under your floor";
-    el("loan-fall-liq").textContent = c.verdict === "NO_DEBT" ? "n/a" : `${fmtPct(c.fall_to_liquidation)} fall`;
-    el("loan-room").textContent = `${fmtUsd(c.safe_to_borrow_usd)} more`;
+    el("loan-fall-liq").textContent = c.verdict === "NO_DEBT" ? "n/a" : c.verdict === "LIQUIDATABLE" ? "Already under 1.00" : `${fmtPct(c.fall_to_liquidation)} fall of your lender's price`;
+    el("loan-room").textContent = c.room_capped_by_market
+      ? `${fmtUsd(c.safe_to_borrow_usd)} more, all the market can lend now`
+      : `${fmtUsd(c.safe_to_borrow_usd)} more`;
     const newest = Math.max(...live.rows.map((r) => r.lending_at));
     el("loan-market").textContent = live.frozen
       ? `The lending price has not moved since ${time.format(new Date(newest * 1000))} UTC, over an hour ago. Over a weekend it stays frozen until Sunday night. The Base pool trades on, so each stock uses the lower of the two, with the pool less the error band.`
@@ -140,9 +147,10 @@
           for (const s of L.ORDER) f.elements[s].value = s === top.stock ? top.units : "0";
           f.elements.debt.value = top.debt;
           f.elements.cf.value = L.MORPHO_LLTV_PCT;
+          marketCap = { stock: top.stock, available: top.available };
           render();
           const others = loans.slice(1).map((l) => l.stock);
-          note.textContent = `Read from Morpho on Base: ${top.units} ${top.stock} as collateral, ${top.debt} USDC borrowed, liquidation at ${L.MORPHO_LLTV_PCT}%. Debt is at the market's last update, so a little interest may be missing.` +
+          note.textContent = `Read from Morpho on Base: ${top.units} ${top.stock} as collateral, ${top.debt} USDC borrowed, liquidation at ${L.MORPHO_LLTV_PCT}%. The market has ${top.available} USDC free to lend. Debt is at the market's last update, so a little interest may be missing.` +
             (others.length ? ` You also borrow against ${others.join(" and ")}. Morpho treats each as a separate loan: type its numbers to check it.` : "") + outside;
         } else if (held.length) {
           for (const s of L.ORDER) f.elements[s].value = got.held[s];
@@ -162,6 +170,7 @@
     loadFromLink();
     el("loan-form").addEventListener("input", render);
     el("loan-form").addEventListener("submit", (e) => e.preventDefault());
+    el("loan-wallet").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); readWallet(); } });
     el("loan-read").addEventListener("click", readWallet);
     el("loan").dataset.state = "loading";
     el("loan-note").textContent = "Reading today's Base prices…";

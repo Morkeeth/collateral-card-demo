@@ -15,8 +15,8 @@
   const STOCK_DECIMALS = 8;
   const BAND_PTS = 0.71; // proof/inputs.json band_pts: the in-sample forecast error band
   // Morpho on Base: one isolated USDC market per stock token, each with LLTV 62.5%, each read
-  // on chain 7 Dec 2026 (idToMarketParams). The NVDAc market's oracle reads the same Chainlink
-  // feed live.js reads.
+  // on chain 7 Dec 2026 (idToMarketParams). Each market's oracle reads the same Chainlink
+  // feed live.js reads. Morpho liquidates on that oracle price only.
   const MORPHO = "0xBBBBBbbBBb9cC5e90e3b3Af64bdAF62C37EEFFCb";
   const MARKETS = {
     NVDAc: "0xb4b42dd66cef25614b94510a910d54b2c148e7621d22b4271566724beda63d13",
@@ -46,7 +46,7 @@
     const cf = num(form.cf) / 100;
     const floor = num(form.floor);
     if (!Number.isFinite(debt)) return { error: "Debt must be a number." };
-    if (!Number.isFinite(cf) || cf <= 0 || cf >= 1) return { error: "Liquidation threshold must be between 1 and 99 percent." };
+    if (!Number.isFinite(cf) || cf < 0.01 || cf > 0.99) return { error: "Liquidation threshold must be between 1 and 99 percent." };
     if (!Number.isFinite(floor) || floor < 1) return { error: "Your floor must be 1.00 or more. Liquidation starts at 1.00." };
     if (ORDER.every((s) => units[s] <= 0)) return { error: "Enter at least one stock position." };
     return { loan: { units, debt, cf, floor } };
@@ -71,22 +71,29 @@
 
   const health = (collateralUsd, cf, debt) => (debt > 0 ? (collateralUsd * cf) / debt : Infinity);
 
-  function check(loan, prices, frozen) {
+  // The lender liquidates on its own (oracle) price only: liquidation is judged on hLender.
+  // Your floor and the safe amount use the lower of the two prices, so they warn early.
+  // available: USDC the market can still lend, when known (a Morpho read); null otherwise.
+  function check(loan, prices, frozen, available) {
     const v = value(loan, prices, frozen);
     const hLender = health(v.lender_usd, loan.cf, loan.debt);
     const hCautious = health(v.cautious_usd, loan.cf, loan.debt);
     const h = Math.min(hLender, hCautious);
     // An even fall across every stock that takes health from h to x: 1 - x / h.
-    const fallTo = (x) => (Number.isFinite(h) ? Math.max(0, 1 - x / h) : 1);
-    const room = Math.max(0, Math.floor(((v.cautious_usd * loan.cf) / loan.floor - loan.debt) * 100) / 100);
+    const fall = (from, x) => (Number.isFinite(from) ? Math.max(0, 1 - x / from) : 1);
+    const ownRoom = Math.max(0, Math.floor(((v.cautious_usd * loan.cf) / loan.floor - loan.debt) * 100) / 100);
+    const capped = available != null && available < ownRoom;
+    const room = capped ? Math.max(0, Math.floor(available * 100 + 1e-6) / 100) : ownRoom;
     let verdict;
     if (loan.debt <= 0) verdict = "NO_DEBT";
-    else if (h < 1) verdict = "LIQUIDATABLE";
+    else if (hLender < 1) verdict = "LIQUIDATABLE";
+    else if (hCautious < 1) verdict = "AT_RISK";
     else if (h < loan.floor) verdict = "UNDER_FLOOR";
     else verdict = "OK";
     return {
       ...v, frozen, health_lender: hLender, health_cautious: hCautious, health: h,
-      fall_to_floor: fallTo(loan.floor), fall_to_liquidation: fallTo(1), safe_to_borrow_usd: room, verdict,
+      fall_to_floor: fall(h, loan.floor), fall_to_liquidation: fall(hLender, 1),
+      safe_to_borrow_usd: room, room_capped_by_market: capped, verdict,
     };
   }
 
@@ -153,8 +160,10 @@
       const [, borrowShares, collateral] = words(get(40 + i));
       const m = words(get(50 + i));
       if (collateral > 0n || borrowShares > 0n) {
+        const free = m[0] > m[2] ? m[0] - m[2] : 0n; // totalSupplyAssets - totalBorrowAssets, USDC 6 decimals
         loans.push({ stock: s, market: MARKETS[s], units: units8(collateral),
-                     debt: borrowShares > 0n ? morphoDebt(borrowShares, m[2], m[3]) : "0.00" });
+                     debt: borrowShares > 0n ? morphoDebt(borrowShares, m[2], m[3]) : "0.00",
+                     available: `${free / 1000000n}.${String((free % 1000000n) / 10000n).padStart(2, "0")}` });
       }
     });
     return { held, loans };

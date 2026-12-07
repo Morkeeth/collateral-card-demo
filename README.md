@@ -8,7 +8,7 @@ For anyone who holds NVDAc, TSLAc or AAPLc on Base and borrows USDC against them
 
 - **Your loan, read from chain.** A wallet lookup reads the wallet's Morpho position on Base (collateral, debt, and the 62.5% liquidation threshold of the three stock markets) and its loose token balances. Only read calls go to a public Base RPC. Other lenders: type your numbers.
 - **Health at two prices.** The Chainlink price your lender reads, and the Base pool price. When the feed is frozen, the pool price less the 0.71 point error band. Each stock uses the lower of the two, so a pool price pushed up never raises your answer.
-- **How far prices can fall** before your floor and before liquidation, and how much more is safe to borrow.
+- **How far prices can fall** before your floor and before liquidation, and how much more is safe to borrow. Liquidation is judged on your lender's own price, because that is what the lender uses. Your floor and the safe amount use the lower price, so they warn early. After a Morpho read, the safe amount is capped by what the market can still lend.
 - **Your loan on each recorded weekend.** Today's prices moved by the Friday-to-Monday change of the lending price on 9 recorded weekends ([demo/weekend-moves.json](demo/weekend-moves.json), built by `proof/weekend_moves.py`). Those weekends were calm, so the page also tests a Monday open 5% to 30% lower.
 - **Come back on Friday.** The link keeps your numbers, never the wallet.
 

@@ -52,7 +52,7 @@ def py_check(units, debt, cf, floor, prices, frozen):
     h = min(h_l, h_c)
     room = max(Decimal(0), (low * cf / floor - debt).quantize(Decimal("0.01"), rounding="ROUND_FLOOR"))
     return {"health_lender": h_l, "health_cautious": h_c, "health": h,
-            "fall_to_floor": max(Decimal(0), 1 - floor / h), "fall_to_liquidation": max(Decimal(0), 1 - 1 / h),
+            "fall_to_floor": max(Decimal(0), 1 - floor / h), "fall_to_liquidation": max(Decimal(0), 1 - 1 / h_l),
             "safe_to_borrow_usd": room}
 
 
@@ -103,6 +103,25 @@ class LoanMathTest(unittest.TestCase):
                    "console.log(JSON.stringify([0,50,60,80].map(d=>L.check(" + json.dumps(loan(0)).replace('"debt": 0', '"debt": d') + ",p,false).verdict)))")
         self.assertEqual(got, ["NO_DEBT", "OK", "UNDER_FLOOR", "LIQUIDATABLE"])
 
+    def test_liquidation_follows_the_lender_price_only(self):
+        # Cold review case: lending 130, pool 100, debt 70. The lender sees 1.16 and cannot liquidate.
+        loan = {"units": {"NVDAc": 1, "TSLAc": 0, "AAPLc": 0}, "debt": 70, "cf": 0.625, "floor": 1.3}
+        p = {"NVDAc": {"lending": 130, "pool": 100}, "TSLAc": {"lending": 1, "pool": 1}, "AAPLc": {"lending": 1, "pool": 1}}
+        c = node(f"const L=require('./loan.js');console.log(JSON.stringify(L.check({json.dumps(loan)},{json.dumps(p)},false)))")
+        self.assertEqual(c["verdict"], "AT_RISK")
+        self.assertAlmostEqual(c["health_lender"], 130 * 0.625 / 70, places=9)
+        self.assertAlmostEqual(c["fall_to_liquidation"], 1 - 70 / (130 * 0.625), places=9)  # 13.8%
+
+    def test_safe_amount_is_capped_by_what_the_market_can_lend(self):
+        loan = {"units": {"NVDAc": 0, "TSLAc": 0, "AAPLc": 35.86665324}, "debt": 3017.84, "cf": 0.625, "floor": 1.3}
+        p = {s: {"lending": 347.87, "pool": 347.87} for s in STOCKS}
+        out = node(f"const L=require('./loan.js');const a={json.dumps(loan)},p={json.dumps(p)};"
+                   f"console.log(JSON.stringify([L.check(a,p,false,512.3),L.check(a,p,false,null),L.check(a,p,false,1e9)]"
+                   f".map(c=>[c.safe_to_borrow_usd,c.room_capped_by_market])))")
+        self.assertEqual(out[0], [512.3, True])
+        self.assertFalse(out[1][1])
+        self.assertEqual(out[1], out[2])
+
     def test_replay_moves_each_stock_by_its_own_move(self):
         loan = {"units": {"NVDAc": 2, "TSLAc": 0, "AAPLc": 1}, "debt": 200, "cf": 0.5, "floor": 1.2}
         p = {"NVDAc": {"lending": 100, "pool": 100}, "TSLAc": {"lending": 300, "pool": 300}, "AAPLc": {"lending": 200, "pool": 200}}
@@ -115,7 +134,7 @@ class LoanMathTest(unittest.TestCase):
 
     def test_read_loan_rejects_bad_input(self):
         base = {"NVDAc": "2", "TSLAc": "", "AAPLc": "", "debt": "300", "cf": "70", "floor": "1.30"}
-        cases = [({"NVDAc": "two"}, "NVDAc units must be a number."),
+        cases = [({"cf": "0.5"}, "Liquidation threshold must be between 1 and 99 percent."), ({"NVDAc": "two"}, "NVDAc units must be a number."),
                  ({"debt": "-5"}, "Debt must be a number."),
                  ({"cf": "0"}, "Liquidation threshold must be between 1 and 99 percent."),
                  ({"cf": "120"}, "Liquidation threshold must be between 1 and 99 percent."),
@@ -149,6 +168,12 @@ class LoanMathTest(unittest.TestCase):
         self.assertNotEqual(bad.returncode, 0)
 
 
+    def test_market_free_liquidity(self):
+        answers = [{"id": 30 + i, "result": "0x" + "0" * 64} for i in range(3)] + wallet_morpho_answers(
+            {"AAPLc": (1, 1)}, supply=3153827531 + 512_300_000)
+        got = node(f"const L=require('./loan.js');console.log(JSON.stringify(L.parseWallet({json.dumps(answers)}).loans[0].available))")
+        self.assertEqual(got, "512.30")
+
     def test_morpho_debt_rounds_up_like_shares_math(self):
         cases = [(778276600397603, 787840031 - 77000000, 710659309), (1, 10**6, 10**12), (3106736322042401, 3153827531, 3106736322042401)]
         got = node(f"const L=require('./loan.js');console.log(JSON.stringify({json.dumps([[str(a) for a in c] for c in cases])}"
@@ -163,17 +188,17 @@ class LoanMathTest(unittest.TestCase):
             {"AAPLc": (3586665324, 3106736322042401), "NVDAc": (100000000, 0)})
         got = node(f"const L=require('./loan.js');console.log(JSON.stringify(L.parseWallet({json.dumps(answers)})))")
         self.assertEqual(got["loans"], [
-            {"stock": "NVDAc", "market": "0xb4b42dd66cef25614b94510a910d54b2c148e7621d22b4271566724beda63d13", "units": "1", "debt": "0.00"},
-            {"stock": "AAPLc", "market": "0xae1a30486234bf7e7ac166c7c03d9bc5f2cd8a39be2c48e73c665ac7148c3c28", "units": "35.86665324", "debt": "3153.83"}])
+            {"stock": "NVDAc", "market": "0xb4b42dd66cef25614b94510a910d54b2c148e7621d22b4271566724beda63d13", "units": "1", "debt": "0.00", "available": "0.00"},
+            {"stock": "AAPLc", "market": "0xae1a30486234bf7e7ac166c7c03d9bc5f2cd8a39be2c48e73c665ac7148c3c28", "units": "35.86665324", "debt": "3153.83", "available": "0.00"}])
 
 
-def wallet_morpho_answers(loans, total_assets=3153827531, total_shares=3106736322042401):
+def wallet_morpho_answers(loans, total_assets=3153827531, total_shares=3106736322042401, supply=0):
     """Morpho answers for ids 40+ (position) and 50+ (market). loans: stock -> (collateral, borrowShares)."""
     out = []
     for i, s in enumerate(STOCKS):
         coll, shares = loans.get(s, (0, 0))
         out.append({"id": 40 + i, "result": "0x" + format(0, "064x") + format(shares, "064x") + format(coll, "064x")})
-        out.append({"id": 50 + i, "result": "0x" + "".join(format(v, "064x") for v in (0, 0, total_assets, total_shares, 0, 0))})
+        out.append({"id": 50 + i, "result": "0x" + "".join(format(v, "064x") for v in (supply, 0, total_assets, total_shares, 0, 0))})
     return out
 
 
@@ -263,7 +288,7 @@ class LoanPageTest(unittest.TestCase):
                 text = page.inner_text("#loan")
                 self.assertIn("Health 1.", text)
                 self.assertIn("has not moved since", text)
-                self.assertIn("less the 0.71 point error band", text)
+                self.assertIn("less a 0.71 point margin for error", text)
                 self.assertEqual(page.locator("#loan-weekend-rows tr").count(), 9)
                 self.assertEqual(page.locator("#loan-stress-rows tr").count(), 4)
                 overflow = page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
@@ -273,7 +298,7 @@ class LoanPageTest(unittest.TestCase):
     def test_own_numbers_change_the_answer_and_stay_in_the_link(self):
         page, _ = self.open(390, mode="open")
         page.fill("input[name=debt]", "100")
-        self.assertIn("Above your 1.30 floor", page.inner_text("#loan-health-why"))
+        self.assertIn("above your 1.30 safety floor", page.inner_text("#loan-health-why"))
         page.fill("input[name=debt]", "5000")
         page.wait_for_function("document.getElementById('loan').dataset.state === 'liquidatable'")
         self.assertIn("liquidation can start", page.inner_text("#loan-health-why"))
@@ -298,6 +323,8 @@ class LoanPageTest(unittest.TestCase):
         self.assertEqual(page.input_value("input[name=NVDAc]"), "0")
         self.assertEqual(page.input_value("input[name=debt]"), "3153.83")
         self.assertEqual(page.input_value("input[name=cf]"), "62.5")
+        self.assertIn("all the market can lend now", page.inner_text("#loan-room"))
+        self.assertIn("free to lend", page.inner_text("#loan-note"))
         note = page.inner_text("#loan-note")
         self.assertIn("You also borrow against NVDAc", note)
         self.assertIn("outside the loan", note)
@@ -313,7 +340,7 @@ class LoanPageTest(unittest.TestCase):
         self.assertEqual(page.input_value("input[name=AAPLc]"), "1")
         self.assertNotIn("1212", page.url, "the wallet must not go into the link")
         page.fill("#loan-wallet", "nope")
-        page.click("#loan-read")
+        page.press("#loan-wallet", "Enter")
         self.assertIn("not a wallet address", page.inner_text("#loan-note"))
 
     def test_no_rpc_says_so(self):
