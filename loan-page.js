@@ -77,7 +77,7 @@
     el("loan-health").textContent = c.verdict === "NO_DEBT" ? "No debt" : `Health ${fmtH(c.health)}`;
     const why = {
       NO_DEBT: "Nothing to liquidate.",
-      OK: live.frozen ? `Your lender sees ${fmtH(hl)} on Friday's price. On the Base pool price, less the 0.71 point error band, it is ${fmtH(hc)}. Your floor is ${loan.floor.toFixed(2)}.` : `Above your ${loan.floor.toFixed(2)} floor. Your lender sees ${fmtH(hl)}.`,
+      OK: live.frozen ? `Your lender sees ${fmtH(hl)} on its last price. On the Base pool price, less the 0.71 point error band, it is ${fmtH(hc)}. Your floor is ${loan.floor.toFixed(2)}.` : `Above your ${loan.floor.toFixed(2)} floor. Your lender sees ${fmtH(hl)}.`,
       UNDER_FLOOR: `Under your ${loan.floor.toFixed(2)} floor. Your lender sees ${fmtH(hl)}; the lower price gives ${fmtH(hc)}. Repay before you borrow more.`,
       LIQUIDATABLE: `Under 1.00 on the lower price: liquidation can start. Your lender sees ${fmtH(hl)}.`,
     }[c.verdict];
@@ -87,7 +87,7 @@
     el("loan-room").textContent = `${fmtUsd(c.safe_to_borrow_usd)} more`;
     const newest = Math.max(...live.rows.map((r) => r.lending_at));
     el("loan-market").textContent = live.frozen
-      ? `Lending prices are frozen since ${time.format(new Date(newest * 1000))} UTC. The Base pool still trades, so this check uses the lower of the two for each stock.`
+      ? `The lending price has not moved since ${time.format(new Date(newest * 1000))} UTC, over an hour ago. Over a weekend it stays frozen until Sunday night. The Base pool trades on, so each stock uses the lower of the two, with the pool less the error band.`
       : `Lending prices are moving now (newest ${time.format(new Date(newest * 1000))} UTC). Each stock uses the lower of the lending and pool price.`;
 
     const weekends = (root.WEEKEND_MOVES || { weekends: [] }).weekends.map((w) => ({

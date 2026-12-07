@@ -262,7 +262,7 @@ class LoanPageTest(unittest.TestCase):
                 self.assertEqual(errors, [])
                 text = page.inner_text("#loan")
                 self.assertIn("Health 1.", text)
-                self.assertIn("frozen since", text)
+                self.assertIn("has not moved since", text)
                 self.assertIn("less the 0.71 point error band", text)
                 self.assertEqual(page.locator("#loan-weekend-rows tr").count(), 9)
                 self.assertEqual(page.locator("#loan-stress-rows tr").count(), 4)
