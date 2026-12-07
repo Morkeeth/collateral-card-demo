@@ -41,10 +41,14 @@
     const phase = latest.round >> 64n;
     const top = latest.round & ((1n << 64n) - 1n);
     if (latest.at < pivot) return { frozen: latest, reopen: null, pivot };
+    // Friday evening to Saturday noon: the freeze has begun but the next pivot has not come.
+    // Markets close 20:00 or 21:00 UTC; a pause of over 6 h from then on is the weekend.
+    const d = new Date(now * 1000), day = d.getUTCDay(), hour = d.getUTCHours();
+    if (now - latest.at > 6 * HOUR && ((day === 5 && hour >= 20) || day === 6)) return { frozen: latest, reopen: null, pivot };
     let lo = top > SEARCH_BACK ? top - SEARCH_BACK : 1n, hi = top; // invariant: at(hi) >= pivot
     const id = (n) => (phase << 64n) | n;
     let loR = await readRound(id(lo));
-    if (loR && loR.at >= pivot) throw new Error("Weekend is too far back to search.");
+    if (!loR || loR.at >= pivot) throw new Error("Could not find last weekend in this feed's current phase.");
     while (hi - lo > 1n) {
       const mid = (lo + hi) / 2n;
       const r = await readRound(id(mid));
@@ -71,14 +75,18 @@
     return out;
   }
 
-  // What each hour's pool price did to a loan held in this one stock (Morpho loans are one
-  // stock each). Health on the pool price at that hour against the floor.
+  // What each hour did to a loan held in this one stock (Morpho loans are one stock each),
+  // at today's size. Each hour uses the same rule as the rest of the platform: the lower of the
+  // frozen lending price and the pool price less the in-sample band. Morpho itself liquidates on
+  // the lending price only, which stood still all weekend.
   // loan: { units, debt, cf, floor }. class: "ok", "under" (under the floor), "liq" (under 1.00).
-  function grade(barsIn, loan) {
+  const BAND_PTS = 0.71;
+  function grade(barsIn, loan, frozenPrice) {
     return barsIn.map((b) => {
       if (b.pool == null) return { ...b, health: null, cls: "none" };
       if (!loan || !(loan.debt > 0)) return { ...b, health: null, cls: "market" };
-      const h = (b.pool * loan.units * loan.cf) / loan.debt;
+      const low = Math.min(frozenPrice == null ? Infinity : frozenPrice, b.pool * (1 - BAND_PTS / 100));
+      const h = (low * loan.units * loan.cf) / loan.debt;
       return { ...b, health: h, cls: h < 1 ? "liq" : h < loan.floor ? "under" : "ok" };
     });
   }

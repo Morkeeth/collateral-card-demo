@@ -79,6 +79,21 @@ class WeekendReaderTest(unittest.TestCase):
         self.assertEqual(got[:3], [1796472000, 1796472000, 1796472000])
         self.assertEqual(got[3], 1796472000)
 
+    def test_grade_uses_the_frozen_price_when_it_is_lower(self):
+        # Cold review B1: the pool traded above the frozen lending price; Morpho still uses the frozen one.
+        got = node("const W=require('./weekend.js');const b=[{t:0,pool:140,gap:0.04}];"
+                   "console.log(JSON.stringify(W.grade(b,{units:5.30884647,debt:301.39,cf:0.625,floor:1.5},134.08)[0]))")
+        self.assertAlmostEqual(got["health"], 134.08 * 5.30884647 * 0.625 / 301.39, places=9)
+        self.assertEqual(got["cls"], "under")  # 1.476 on the frozen price; the pool alone would say 1.54
+
+    def test_friday_night_is_this_weekend_not_last(self):
+        # Cold review S7: Sat 5 Dec 06:00 UTC, last round Fri 4 Dec 23:01 UTC. The freeze is the current one.
+        got = node("const W=require('./weekend.js');W.findFreeze(async()=>{throw new Error('no search')},"
+                   "{round:(2n<<64n)|2283n,price:134.08,at:1796425308},1796450400)"
+                   ".then(r=>console.log(JSON.stringify({reopen:r.reopen,at:r.frozen.at})))")
+        self.assertIsNone(got["reopen"])
+        self.assertEqual(got["at"], 1796425308)
+
     def test_live_weekend_has_no_reopen(self):
         # Saturday afternoon: the newest round is from Friday, so the weekend is still on.
         got = node("const W=require('./weekend.js');W.findFreeze(async()=>{throw new Error('no search needed')},"
@@ -378,12 +393,13 @@ class PlatformPageTest(unittest.TestCase):
         page, _ = self.open(eth=True)
         page.click("#sign-in")
         page.wait_for_selector(".wallet-item")
-        self.assertIn("signed in", page.inner_text("#who"))
-        self.assertEqual(page.inner_text(".wallet-item .tag"), "SIGNED IN")
+        self.assertIn("connected", page.inner_text("#who"))
+        self.assertEqual(page.inner_text(".wallet-item .tag"), "CONNECTED")
         self.assertEqual(page.evaluate("window.ethereum.calls"), ["eth_requestAccounts", "personal_sign"])
         page.wait_for_selector("#view-overview[data-state=ready]")
-        page.click("#who .link")
-        page.wait_for_selector("#view-overview[data-state=empty]")
+        page.click("#who .link")  # disconnect keeps the wallet, now watched
+        page.wait_for_selector("#sign-in")
+        self.assertEqual(page.inner_text(".wallet-item .tag"), "WATCHING")
 
     def test_no_browser_wallet_says_so(self):
         page, _ = self.open()
@@ -396,6 +412,17 @@ class PlatformPageTest(unittest.TestCase):
         self.add(page, W3D)
         page.wait_for_selector("#view-overview[data-state=failed]")
         self.assertIn("Could not read Base prices", page.inner_text("#ov-lede"))
+
+    def test_a_failed_read_is_tried_again(self):
+        # Cold review S1: after Base comes back, the next view reads again without a reload.
+        page, _ = self.open(mode="fail")
+        page.wait_for_selector("#market[data-state=failed]")
+        for host in HOSTS:
+            page.unroute(host)
+        stub(page)
+        self.add(page, W3D)
+        page.wait_for_selector("#view-overview[data-state=ready]")
+        self.assertEqual(page.inner_text("#ov-head"), "1 loan, $301.39 borrowed.")
 
 
 if __name__ == "__main__":

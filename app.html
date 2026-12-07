@@ -19,7 +19,7 @@
       <a href="#/room" data-route="room">Room</a>
     </nav>
     <div class="who case" id="who">
-      <button class="link" id="sign-in" type="button">Sign in with your wallet</button>
+      <button class="link" id="sign-in" type="button">Connect your wallet</button>
     </div>
   </header>
 
@@ -63,7 +63,7 @@
           <li><i class="k k-market"></i>One bar per hour: the Base pool against the frozen lending price</li>
           <li><i class="k k-ok"></i>Your loan above your floor</li>
           <li><i class="k k-under"></i>Under your floor</li>
-          <li><i class="k k-liq"></i>Under 1.00</li>
+          <li><i class="k k-liq"></i>Under 1.00 on the lower price</li>
         </ul>
       </figure>
     </section>
@@ -80,13 +80,13 @@
       <dl class="facts" id="wk-facts"></dl>
       <div class="two">
         <div>
-          <h2 class="label">A Monday open lower</h2>
+          <h2 class="label">A Monday open lower, on the lender&rsquo;s price</h2>
           <table class="tbl" id="wk-stress"><thead><tr><th>Open</th><th>Health</th><th></th></tr></thead><tbody></tbody></table>
           <p class="note">The NVDA open on 5 Aug 2024 was 14.2% under Friday&rsquo;s close (Yahoo daily).</p>
         </div>
         <div>
           <h2 class="label">The recorded weekends</h2>
-          <table class="tbl" id="wk-record"><thead><tr><th>Friday</th><th>Move</th><th>Health</th></tr></thead><tbody></tbody></table>
+          <table class="tbl" id="wk-record"><thead><tr><th>Weekend of</th><th>Move</th><th>Health</th></tr></thead><tbody></tbody></table>
         </div>
       </div>
       <div class="forecast" id="wk-forecast">
@@ -125,7 +125,7 @@
   </main>
 
   <footer class="foot">
-    <p class="label">Read only. Prices and loans are read in your browser from public Base RPCs. Your wallets, agents and rails stay in this browser.</p>
+    <p class="label">Read only. Prices and loans are read in your browser from public Base RPCs, again every 5 minutes. Your wallets, agents and rails stay in this browser.</p>
     <p class="label" id="foot-src"></p>
     <p class="label"><a href="index.html">The earlier single-loan check</a> · <a href="evidence.html">Evidence</a></p>
   </footer>

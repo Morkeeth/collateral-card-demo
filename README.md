@@ -12,14 +12,14 @@ An agent that keeps its savings in tokenized stocks on Base, and borrows USDC ag
 
 For anyone who borrows against NVDAc, TSLAc or AAPLc on Base, and for the agents that borrow for them. Open [app.html](https://morkeeth.github.io/collateral-card-demo/app.html). Nothing to install, no account.
 
-- **Overview.** Add your wallets (paste an address, or sign in with a browser wallet). Every Morpho stock loan across them, closest to your floor first, with health on the lender's price and on the Base price, and the safe room to borrow.
-- **Weekend.** One loan's last weekend, hour by hour. The frozen and reopen prices come from Chainlink rounds on Base. The pool price at every hour comes from historical reads of the same Base pool. One bar per hour; its colour is where that hour left your loan against your floor. Plus a Monday open 5% to 30% lower, the 9 recorded weekends, and the forecast record with its misses.
+- **Overview.** Add your wallets (paste an address, or connect a browser wallet). Every Morpho stock loan across them, closest to your floor first, with health on the lender's price and on the Base price, and the safe room to borrow.
+- **Weekend.** One loan, at today's size, at last weekend's prices, hour by hour. The frozen and reopen prices come from Chainlink rounds on Base. The pool price at every hour comes from historical reads of the same Base pool. One bar per hour; its colour is where that hour left your loan against your floor, on the lower of the frozen lending price and the pool price less the 0.71 point band. Plus a Monday open 5% to 30% lower, the 9 recorded weekends, and the forecast record with its misses.
 - **Agents.** Add the address an agent borrows from and set its rails: max borrow, min health, a Monday gap, allowed stocks, and no new borrowing while the price is frozen. Each loan is checked and every refusal says why. The page reads Morpho's `isAuthorized(owner, agent)` on chain and warns if the agent can borrow from your wallet directly.
 - **Room.** What each agent may still borrow inside its rails, or what it must repay to get back inside. Proposals only.
 
 Every rail is advisory: nothing on chain refuses yet. Morpho authorization is all or nothing (Morpho Blue `setAuthorization`), so the path to an enforced rail is a small rails contract authorized in place of the agent. It is not built.
 
-Settings stay in your browser (localStorage). Sign in asks your wallet to sign a message that sends nothing; it marks the wallet as yours on this browser only.
+Settings stay in your browser (localStorage). Connecting asks your wallet to sign a message that sends nothing. The page does not verify the signature; it only marks the wallet as connected on this browser. Prices, loans and weekends are read again every 5 minutes.
 
 Code: [app.html](app.html), [platform.js](platform.js), [weekend.js](weekend.js), [rails.js](rails.js), [platform.css](platform.css). Tests: `python3 -B -m unittest tests.test_platform` (needs node, and Playwright for the page part; the page tests replay real Base answers from 7 Dec 2026, recorded by `node tests/tools/record_platform.js`).
 

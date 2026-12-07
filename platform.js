@@ -81,8 +81,15 @@
       return { owner: o, authorized: a && a.result ? BigInt(a.result) === 1n : null };
     });
   }
-  let live = null;
-  const liveRead = Live.read(fetch.bind(root)).then((x) => { live = x; return x; });
+  // Prices are read again when older than 5 minutes, and at once after a failed read.
+  let live = null, liveP = null, liveAt = 0;
+  function getLive() {
+    if (!liveP || Date.now() - liveAt > 5 * 60 * 1000) {
+      liveAt = Date.now();
+      liveP = Live.read(fetch.bind(root)).then((x) => { live = x; return x; }, (e) => { liveP = null; throw e; });
+    }
+    return liveP;
+  }
 
   // ---------- the barcode ----------
   // graded: W.grade output. One rect per hour, above the line when the pool traded over the
@@ -153,7 +160,7 @@
     sec.dataset.state = "loading";
     $("ov-lede").textContent = "Reading your wallets on Base…";
     let data;
-    try { [data] = await Promise.all([allLoans(), liveRead]); } catch (e) {
+    try { [data] = await Promise.all([allLoans(), getLive()]); } catch (e) {
       sec.dataset.state = "failed";
       $("ov-lede").textContent = "Could not read Base prices right now, so the loans cannot be priced. Try again in a minute.";
       return;
@@ -171,7 +178,7 @@
     } else {
       const worst = rows[0];
       $("ov-head").textContent = `${rows.length} ${rows.length === 1 ? "loan" : "loans"}, ${usd(debt)} borrowed.`;
-      $("ov-lede").textContent = `Across ${wallets} ${wallets === 1 ? "wallet" : "wallets"}. Closest to your ${store.floor.toFixed(2)} floor: ${worst.l.stock} in ${walletName(worst.l.wallet)}, health ${h2(worst.c.health)}. ` +
+      $("ov-lede").textContent = `Across ${wallets} ${wallets === 1 ? "wallet" : "wallets"}. Closest to your ${store.floor.toFixed(2)} floor: ${worst.l.stock} in ${walletName(worst.l.wallet)}, health ${h2(worst.c.health_lender)} on the lender's price, ${h2(worst.c.health_cautious)} on the Base price. ` +
         (live.frozen ? "The lending price is frozen now, so each loan uses the lower of it and the Base price." : "Lending prices are moving now. Each loan uses the lower of the lending and Base price.");
       sec.dataset.state = "ready";
     }
@@ -200,7 +207,7 @@
     li.querySelector(".loan-meta").textContent = `${r.l.units} ${r.l.stock} · ${usd(r.loan.debt)} borrowed · ${fall} · ${usd(c.safe_to_borrow_usd)} safe room`;
     const mini = li.querySelector(".mini");
     readWeekend(r.l.stock).then((wk) => {
-      const g = W.grade(wk.bars, { units: Number(r.l.units), debt: r.loan.debt, cf: r.loan.cf, floor: store.floor });
+      const g = W.grade(wk.bars, { units: Number(r.l.units), debt: r.loan.debt, cf: r.loan.cf, floor: store.floor }, wk.frozen.price);
       drawCode(mini, g, `${r.l.stock} last weekend, hour by hour, against your floor`);
     }, () => { mini.textContent = ""; });
     return li;
@@ -214,7 +221,7 @@
       const name = make("input", "wallet-name");
       name.value = w.label || ""; name.placeholder = short(w.address); name.setAttribute("aria-label", `Name for ${w.address}`); name.maxLength = 32;
       name.addEventListener("change", () => { w.label = name.value.trim(); save(); route(); });
-      const tag = make("span", "label tag", w.signed ? "Signed in" : "Watching");
+      const tag = make("span", "label tag", w.signed ? "Connected" : "Watching");
       const addr = make("span", "label addr", w.address);
       const rm = make("button", "link", "Remove"); rm.type = "button";
       rm.addEventListener("click", () => { store.wallets = store.wallets.filter((x) => x !== w); save(); route(); });
@@ -247,8 +254,8 @@
     const sum = ok.map(({ s, wk }) => { const m = W.summary(W.grade(wk.bars, null), wk.frozen, wk.reopen); return `${s.stock} ${m.worst_gap == null ? "none read" : pct(m.worst_gap, 2)}`; });
     $("market-cap").textContent = lead.live ? "This weekend on Base, live" : "Last weekend on Base";
     $("market-note").textContent = (lead.live
-      ? `The lending prices have not moved since Friday's close (NVDAc since ${at(lead.frozen.at)}). `
-      : `The lending prices stood still from Friday's close to ${at(lead.reopen.at)}, about ${Math.round(W.summary(W.grade(lead.bars, null), lead.frozen, lead.reopen).frozen_hours)} hours for NVDAc. `) +
+      ? `The lending prices have not moved since the last update before the weekend (${ok[0].s.stock} since ${at(lead.frozen.at)}). `
+      : `The lending prices stood still from the last update before the weekend to ${at(lead.reopen.at)}, about ${Math.round(W.summary(W.grade(lead.bars, null), lead.frozen, lead.reopen).frozen_hours)} hours for ${ok[0].s.stock}. `) +
       `Each bar is the Base pool price at one hour against the frozen price. Widest gap: ${sum.join(", ")}.`;
     fig.dataset.state = "ready";
   }
@@ -258,15 +265,15 @@
     const sec = $("view-weekend");
     sec.dataset.state = "loading";
     let data;
-    try { [data] = await Promise.all([allLoans(), liveRead]); } catch (e) { sec.dataset.state = "failed"; $("wk-head").textContent = "Could not read Base right now."; return; }
+    try { [data] = await Promise.all([allLoans(), getLive()]); } catch (e) { sec.dataset.state = "failed"; $("wk-head").textContent = "Could not read Base right now."; return; }
     const rows = data.loans.map((l) => ({ l, ...loanCheck(l) })).sort((a, b) => a.c.health / a.loan.floor - b.c.health / b.loan.floor);
     let r = rows.find((x) => addr && x.l.wallet.address.toLowerCase() === addr.toLowerCase() && x.l.stock === stock) || (!addr && rows[0]);
-    const pick = r ? r.l.stock : (stock || "NVDAc");
+    const pick = r ? r.l.stock : (L.ORDER.includes(stock) ? stock : "NVDAc");
     $("wk-kicker").textContent = r ? `Weekend · ${pick} in ${walletName(r.l.wallet)}` : `Weekend · ${pick}, market only`;
     let wk;
     try { wk = await readWeekend(pick); } catch (e) { sec.dataset.state = "failed"; $("wk-head").textContent = "Could not read last weekend from Base right now."; return; }
     const loan = r ? { units: Number(r.l.units), debt: r.loan.debt, cf: r.loan.cf, floor: store.floor } : null;
-    const g = W.grade(wk.bars, loan);
+    const g = W.grade(wk.bars, loan, wk.frozen.price);
     const s = W.summary(g, wk.frozen, wk.reopen);
     drawCode($("wk-code"), g, `${pick}, ${g.length} hours, one bar per hour`);
     $("wk-from").textContent = at(wk.frozen.at);
@@ -275,11 +282,11 @@
     if (!r) {
       $("wk-head").textContent = store.wallets.length ? `No loan against ${pick} in your wallets.` : `${pick}, ${wk.live ? "this" : "last"} weekend.`;
     } else if (s.under_floor_hours === 0) {
-      $("wk-head").textContent = `${wk.live ? "So far this weekend" : "Last weekend"}, it held your floor every hour.`;
+      $("wk-head").textContent = `At ${wk.live ? "this" : "last"} weekend's prices, this loan held your floor every hour.`;
     } else {
-      $("wk-head").textContent = `${wk.live ? "This weekend" : "Last weekend"}, it was under your floor for ${s.under_floor_hours} of ${g.length} hours.`;
+      $("wk-head").textContent = `At ${wk.live ? "this" : "last"} weekend's prices, this loan was under your floor for ${s.under_floor_hours} of ${g.length} hours.`;
     }
-    $("wk-lede").textContent = `Your lender's price for ${pick} stood at $${wk.frozen.price.toFixed(2)} for ${wk.live ? "the last " : ""}${span}. Base traded on. Each bar is the Base pool price at one hour against that frozen price: above the line when higher, below when lower. ${loan ? "Its colour is where that hour left this loan against your floor." : ""}`;
+    $("wk-lede").textContent = `Your lender's price for ${pick} stood at $${wk.frozen.price.toFixed(2)} for ${wk.live ? "the last " : ""}${span}. Base traded on. Each bar is the Base pool price at one hour against that frozen price: above the line when higher, below when lower. ${loan ? "Its colour is where that hour left this loan, at today's size, against your floor: on the lower of the frozen price and the Base price less a 0.71 point margin." : ""}`;
     const facts = $("wk-facts");
     facts.replaceChildren();
     const fact = (k, v) => { facts.append(make("dt", "label", k), make("dd", "num", v)); };
@@ -333,7 +340,7 @@
     box.replaceChildren();
     sec.dataset.state = store.agents.length ? "loading" : "empty";
     if (!store.agents.length) return;
-    try { await liveRead; } catch (e) { sec.dataset.state = "failed"; return; }
+    try { await getLive(); } catch (e) { sec.dataset.state = "failed"; return; }
     for (const ag of store.agents) box.append(agentBlock(ag));
     sec.dataset.state = "ready";
   }
@@ -392,10 +399,14 @@
 
     const owners = store.wallets.map((w) => w.address).filter((a) => a.toLowerCase() !== ag.address.toLowerCase());
     readAuthorized(owners, ag.address).then((res) => {
-      const yes = res.filter((x) => x.authorized);
-      if (!owners.length) auth.textContent = "Add your own wallet on the overview and this page checks on Morpho whether this agent can borrow from it directly.";
+      const yes = res.filter((x) => x.authorized === true);
+      const unread = res.filter((x) => x.authorized == null);
+      if (!owners.length) auth.textContent = store.wallets.length
+        ? "This agent's address is your only wallet here. Add the owner's wallet on the overview and this page checks on Morpho whether the agent can borrow from it directly."
+        : "Add your own wallet on the overview and this page checks on Morpho whether this agent can borrow from it directly.";
       else if (yes.length) { auth.textContent = `Warning: on Morpho this agent is authorized to borrow from ${yes.map((x) => short(x.owner)).join(", ")} in any market, any amount. No rail here can stop that. Revoke it in Morpho, or route it through a rails contract.`; auth.classList.add("warn"); }
-      else auth.textContent = `Read on Base: this agent holds no Morpho authorization over ${owners.map(short).join(", ")}. It can only borrow from its own address, where these rails apply as advice.`;
+      else if (unread.length) auth.textContent = `Could not read Morpho authorization for ${unread.map((x) => short(x.owner)).join(", ")} right now.`;
+      else auth.textContent = `Read on Base: this agent holds no Morpho authorization over the wallets added here (${owners.map(short).join(", ")}). For those wallets, it can only borrow from its own address, where these rails apply as advice.`;
     }, () => { auth.textContent = "Could not read Morpho authorization right now."; });
     return wrap;
   }
@@ -414,7 +425,7 @@
     for (const x of v.verdict.loans) {
       const li = make("li", "verdict");
       li.dataset.result = x.refusals.length ? "refused" : "inside";
-      li.append(make("span", "label", x.refusals.length ? "Refused" : "Inside the rails"));
+      li.append(make("span", "label", x.refusals.length ? "Outside the rails" : "Inside the rails"));
       li.append(make("span", "stock", `${x.stock} · ${usd(x.debt)} borrowed · health ${h2(x.health)}`));
       const why = make("ul", "why");
       for (const f of x.refusals) why.append(make("li", "", f.reason));
@@ -431,7 +442,7 @@
     ul.replaceChildren();
     if (!store.agents.length) { sec.dataset.state = "empty"; ul.append(make("li", "note", "Add an agent on the Agents page to see what it may borrow.")); return; }
     sec.dataset.state = "loading";
-    try { await liveRead; } catch (e) { sec.dataset.state = "failed"; return; }
+    try { await getLive(); } catch (e) { sec.dataset.state = "failed"; return; }
     for (const ag of store.agents) {
       let v;
       try { v = await agentView(ag); } catch (e) { ul.append(make("li", "note", `Could not read ${ag.name || short(ag.address)} right now.`)); continue; }
@@ -442,9 +453,10 @@
           li.append(make("p", "big num", usd(x.room.usd)));
           li.append(make("p", "body", `May borrow up to this much more, as its spending budget. Limited by ${x.room.limited_by}. After a ${ag.rails.gap_pct}% Monday open lower, health would be ${h2(x.room.health_after_gap)}, at or above your ${h2(ag.rails.min_health)} minimum.`));
           li.dataset.kind = "borrow";
-        } else if (x.repay_to_comply > 0) {
-          li.append(make("p", "big num", `Repay ${usd(x.repay_to_comply)}`));
-          li.append(make("p", "body", `To get back inside the rails. Health would then hold ${h2(ag.rails.min_health)} through a ${ag.rails.gap_pct}% Monday open lower. ${x.refusals.map((f) => f.reason).join(" ")}`));
+        } else if (x.repay_to_comply > 0 || v.verdict.over_max) {
+          const amount = Math.max(x.repay_to_comply, v.verdict.over_max ? Math.ceil((v.verdict.total_debt - ag.rails.max_borrow) * 100 - 1e-6) / 100 : 0);
+          li.append(make("p", "big num", `Repay ${usd(amount)}`));
+          li.append(make("p", "body", `To get back inside the rails. ${x.refusals.map((f) => f.reason).join(" ")}`));
           li.dataset.kind = "repay";
         } else {
           li.append(make("p", "big num", "$0.00"));
@@ -454,6 +466,7 @@
         ul.append(li);
       }
       if (!v.loans.length) ul.append(make("li", "note", `${ag.name || short(ag.address)} has no Morpho stock loan yet.`));
+      if (v.loans.length > 1) ul.append(make("li", "note", `${ag.name || short(ag.address)}'s max borrow is one budget across its loans; the amounts above already share it.`));
     }
     sec.dataset.state = "ready";
   }
@@ -464,7 +477,7 @@
     if (!eth || !eth.request) { $("add-note").textContent = "No browser wallet found. Paste an address above to watch it instead."; location.hash = "#/"; return; }
     try {
       const [addr] = await eth.request({ method: "eth_requestAccounts" });
-      const msg = `Sign in to Stock Desk\nAddress: ${addr}\nThis proves you hold this address. It sends no transaction and costs nothing.\nIssued: ${new Date().toISOString()}`;
+      const msg = `Connect this wallet to Stock Desk on this browser.\nAddress: ${addr}\nSigning sends no transaction and costs nothing.\nIssued: ${new Date().toISOString()}`;
       const hex = "0x" + Array.from(new TextEncoder().encode(msg), (b) => b.toString(16).padStart(2, "0")).join("");
       await eth.request({ method: "personal_sign", params: [hex, addr] });
       const a = addr.toLowerCase();
@@ -474,19 +487,22 @@
       store.signed = addr;
       save(); renderWho(); route();
     } catch (e) {
-      $("add-note").textContent = "Sign in was cancelled. You can still paste an address to watch it.";
+      $("add-note").textContent = "Connecting was cancelled. You can still paste an address to watch it.";
     }
   }
   function renderWho() {
     const who = $("who");
     who.replaceChildren();
     if (store.signed) {
-      who.append(make("span", "label", `${short(store.signed)} · signed in`));
-      const out = make("button", "link", "Sign out"); out.type = "button";
-      out.addEventListener("click", () => { localStorage.removeItem(KEY); store = load(); walletReads.clear(); renderWho(); route(); });
+      who.append(make("span", "label", `${short(store.signed)} · connected`));
+      const out = make("button", "link", "Disconnect"); out.type = "button";
+      out.addEventListener("click", () => { // keeps wallets, agents and rails; only the connection ends
+        for (const w of store.wallets) if (w.address.toLowerCase() === store.signed.toLowerCase()) w.signed = false;
+        store.signed = null; save(); renderWho(); route();
+      });
       who.append(out);
     } else {
-      const b = make("button", "link", "Sign in with your wallet"); b.type = "button"; b.id = "sign-in";
+      const b = make("button", "link", "Connect your wallet"); b.type = "button"; b.id = "sign-in";
       b.addEventListener("click", signIn); who.append(b);
     }
   }
@@ -530,6 +546,10 @@
     });
     renderWho();
     addEventListener("hashchange", route);
+    setInterval(() => { // read again every 5 minutes while the page is open and visible
+      if (document.hidden) return;
+      walletReads.clear(); weekends.clear(); $("market").dataset.state = "loading"; route();
+    }, 5 * 60 * 1000);
     route();
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
