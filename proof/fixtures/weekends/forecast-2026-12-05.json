@@ -75,7 +75,7 @@
   }
  },
  "weekend": {
-  "expected_reopen_note": "First post-weekend round came at Mon 00:00 UTC before 1 Nov 2026 and at 01:00 UTC after (HACK-BASE RESEARCH.md finding 3).",
+  "expected_reopen_note": "First post-weekend round came at Mon 00:00 UTC before 1 Nov 2026 and at 01:00 UTC after.",
   "monday_utc": "2026-12-07T00:00:00+00:00",
   "saturday_utc": "2026-12-05T00:00:00+00:00"
  }
