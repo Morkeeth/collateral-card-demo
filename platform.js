@@ -17,9 +17,8 @@
   // under 1.00 or under the floor never prints as 1.00 or as the floor. 1.13 stays 1.13.
   const h2 = (h) => {
     if (!Number.isFinite(h)) return "no debt";
-    let v = Math.floor(Number((h * 100).toPrecision(12)));
-    if (v / 100 > h) v -= 1;
-    return (v / 100).toFixed(2);
+    const q = Number(h.toPrecision(12)); // the same 12 digits loan.js compares with
+    return (Math.floor(Number((q * 100).toPrecision(12))) / 100).toFixed(2);
   };
   const pct = (x, d = 1) => `${x > 0 ? "+" : ""}${(x * 100).toFixed(d)}%`;
   const utc = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "UTC" });
@@ -51,8 +50,11 @@
   function readWallet(address) {
     const k = address.toLowerCase();
     if (!walletReads.has(k)) {
-      const body = JSON.stringify(L.balanceRequests(address));
       walletReads.set(k, (async () => {
+        // Pin every call to the block the prices were read at: debt is shares times the market
+        // totals, and both must come from one state.
+        const lv = await getLive();
+        const body = JSON.stringify(L.balanceRequests(address, lv.block.number));
         let last;
         for (const url of rpcs) {
           try {
@@ -258,7 +260,9 @@
   function drawStats(rows, debt, partial) {
     $("stats").hidden = false;
     $("st-wallets").textContent = partial ? `${store.wallets.length}, not all read` : String(store.wallets.length);
-    $("st-debt").textContent = partial ? `${usd(debt)}+` : usd(debt);
+    // Partial: sum the exact debts and round down once, so "at least" is never a cent high.
+    const known = rows.reduce((t, r) => t + debtMicro(r), 0n);
+    $("st-debt").textContent = partial ? `${usd(Number(known / 10000n) / 100)}+` : usd(debt);
     $("st-debt").title = partial ? "Some wallets could not be read, so the total is at least this." : "";
     $("st-health").textContent = rows.length ? `${h2(rows[0].c.health)} ${rows[0].l.stock}` : "none read";
     // live.frozen: no lending update for over an hour (live.js). Said as that, no more.
@@ -578,7 +582,7 @@
     $("market-note").textContent = (lead.live
       ? `The lending prices have not moved since the last update before the weekend (${ok[0].s.stock} since ${at(lead.frozen.at)}). `
       : `The lending prices stood still from the last update before the weekend to ${at(lead.reopen.at)}, about ${Math.round(W.summary(W.grade(lead.bars, null), lead.frozen, lead.reopen).frozen_hours)} hours for ${ok[0].s.stock}. `) +
-      `Each bar is the Base pool price at one hour against the frozen price. Widest gap: ${sum.join(", ")}.`;
+      `Each bar is the Base pool price at one hour against the frozen price. Lowest hour against it: ${sum.join(", ")}.`;
     fig.dataset.state = "ready";
   }
 
@@ -615,7 +619,7 @@
     const fact = (k, v) => { facts.append(make("dt", "label", k), make("dd", "num", v)); };
     fact("Frozen at", `$${wk.frozen.price.toFixed(2)}`);
     fact(wk.reopen ? "Reopened" : "Reopens", wk.reopen ? `$${wk.reopen.price.toFixed(2)} · ${pct(s.reopen_move, 2)}` : "Sunday night, New York");
-    fact("Widest hour", s.worst_gap == null ? "none read" : `${pct(s.worst_gap, 2)} · ${at(s.worst_at)}`);
+    fact("Lowest hour against the frozen price", s.worst_gap == null ? "none read" : `${pct(s.worst_gap, 2)} · ${at(s.worst_at)}`);
     if (loan) {
       const worst = g.filter((b) => b.health != null).reduce((m, b) => (m == null || b.health < m.health ? b : m), null);
       fact("Lowest health", worst ? h2(worst.health) : "none read");

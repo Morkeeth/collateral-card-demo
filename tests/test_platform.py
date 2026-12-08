@@ -6,6 +6,7 @@ Decimal math. The weekend reader and the page replay real Base answers read on 7
 touches the network.
 """
 import json
+import re
 from datetime import datetime, timezone
 import shutil
 import socket
@@ -247,6 +248,8 @@ def stub(page, mode="ok", fix=None):
         if mode == "fail":
             return route.fulfill(status=503, body="down", headers={"Access-Control-Allow-Origin": "*"})
         a = fix["answers"].get(body)
+        if a is None:  # wallet reads are pinned to a block; the fixture was recorded at "latest"
+            a = fix["answers"].get(re.sub(r'\},"0x[0-9a-f]+"\]', '},"latest"]', body))
         if a is None:
             return route.fulfill(status=500, body="not in fixture", headers={"Access-Control-Allow-Origin": "*"})
         route.fulfill(status=200, content_type="application/json", body=json.dumps(a), headers={"Access-Control-Allow-Origin": "*"})
@@ -731,6 +734,26 @@ class PlatformPageTest(unittest.TestCase):
         self.assertIn("No loan against NVDAc, TSLAc or AAPLc read", week)
         self.assertIn("Could not check", week)
         self.assertIn("for loans against other stocks", week)
+    def test_wallet_read_is_pinned_and_a_partial_total_rounds_down(self):
+        # Codex round 8: position and market totals come from one Base block, and a partial
+        # total ("at least") sums exact debts and rounds down once.
+        dead = node("const L=require('./loan.js');console.log(JSON.stringify(JSON.stringify(L.balanceRequests('%s'))))" % W8E)
+        ctx = self.browser.new_context(viewport={"width": 1440, "height": 900})
+        self.addCleanup(ctx.close)
+        ctx.clock.set_fixed_time(datetime.fromtimestamp(FIX_TIME, timezone.utc))
+        page = ctx.new_page()
+        seen = stub(page, fix={**FIX, "answers": {k: v for k, v in FIX["answers"].items() if k != dead}})
+        page.goto(self.url)
+        self.add(page, W3D, W8E)
+        page.wait_for_function("document.getElementById('st-debt').textContent.endsWith('+')")
+        reads = [b for b in seen if W3D.lower()[2:] in b and '"id":40,' in b]  # the wallet's own read
+        self.assertTrue(reads)
+        for b in reads:
+            self.assertNotIn('"latest"]', b)
+            self.assertEqual(len(set(re.findall(r'\},"(0x[0-9a-f]+)"\]', b))), 1)
+        cents = Decimal(self.raw_debt_micro(W3D, 0) // 10000) / 100
+        self.assertEqual(page.inner_text("#st-debt"), f"${cents:,.2f}+")
+
     def raw_debt_micro(self, wallet, i=0):
         """Debt in micro-USDC decoded in Python from the raw Base answers: borrow shares to assets,
         rounded up (Morpho SharesMathLib.toAssetsUp, virtual shares 1e6, virtual assets 1)."""
@@ -870,11 +893,15 @@ class PlatformPageTest(unittest.TestCase):
         src = (ROOT / "platform.js").read_text()
         start = src.index("  const h2 = (h) => {")
         body = src[start:src.index("  };", start) + 4]
-        cases = [125000 / 125000.000001, 1.13, 0.99999999999999, 1.2999999999, 1.3, 2.0, 1 / 3]
+        cases = [125000 / 125000.000001, 1.13, 1.2999999999, 1.3, 2.0, 1 / 3, 100.16 * 0.625 / 62.60]
         out = node(body + "console.log(JSON.stringify(%s.map(h2)))" % json.dumps(cases))
-        self.assertEqual(out, ["0.99", "1.13", "0.99", "1.29", "1.30", "2.00", "0.33"])
-        for h, shown in zip(cases, out):
-            self.assertLessEqual(Decimal(shown), Decimal(repr(h)))
+        self.assertEqual(out, ["0.99", "1.13", "1.29", "1.30", "2.00", "0.33", "1.00"])
+        # Codex round 8: health exactly 1.00 (1 token at $100.16, LLTV 62.5%, $62.60 owed) is not
+        # under 1.00, and the verdict and the shown figure agree.
+        c = node("const L=require('./loan.js');const c=L.check({units:{NVDAc:1,TSLAc:0,AAPLc:0},debt:62.60,cf:0.625,floor:1.3},"
+                 "{NVDAc:{lending:100.16,pool:100.16},TSLAc:{lending:1,pool:1},AAPLc:{lending:1,pool:1}},false,null);"
+                 "console.log(JSON.stringify([c.health_lender,c.verdict]))")
+        self.assertEqual(c, [1, "UNDER_FLOOR"])
 
 
 if __name__ == "__main__":

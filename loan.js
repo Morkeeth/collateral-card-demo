@@ -81,7 +81,9 @@
     return { rows, lender_usd: lender, cautious_usd: cautious };
   }
 
-  const health = (collateralUsd, cf, debt) => (debt > 0 ? (collateralUsd * cf) / debt : Infinity);
+  // Health to 12 significant digits: float noise (100.16 * 0.625 / 62.60 = 0.9999999999999999)
+  // must not decide a verdict. Every comparison and every display uses this one value.
+  const health = (collateralUsd, cf, debt) => (debt > 0 ? Number(((collateralUsd * cf) / debt).toPrecision(12)) : Infinity);
 
   // The lender liquidates on its own (oracle) price only: liquidation is judged on hLender.
   // Your floor and the safe amount use the lower of the two prices, so they warn early.
@@ -125,10 +127,13 @@
 
   // Read-only calls for one wallet: balanceOf on each stock token (ids 30+), and on Morpho the
   // wallet's position (ids 40+) and the market totals (ids 50+) for each stock's market.
-  function balanceRequests(address) {
+  // block: one Base block number for every call, so the position and the market totals that
+  // turn shares into debt come from the same state. Without one, "latest".
+  function balanceRequests(address, block) {
     if (!/^0x[0-9a-fA-F]{40}$/.test(String(address).trim())) throw new Error("Not a wallet address.");
     const arg = String(address).trim().slice(2).toLowerCase().padStart(64, "0");
-    const call = (id, to, data) => ({ jsonrpc: "2.0", id, method: "eth_call", params: [{ to, data }, "latest"] });
+    const tag = Number.isInteger(block) && block > 0 ? "0x" + block.toString(16) : "latest";
+    const call = (id, to, data) => ({ jsonrpc: "2.0", id, method: "eth_call", params: [{ to, data }, tag] });
     return [
       ...ORDER.map((s, i) => call(30 + i, TOKENS[s], BALANCE_OF + arg)),
       ...ORDER.map((s, i) => call(40 + i, MORPHO, POSITION + MARKETS[s].slice(2) + arg)),
