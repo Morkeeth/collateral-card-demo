@@ -491,7 +491,9 @@ class PlatformPageTest(unittest.TestCase):
         page.wait_for_selector(".wallet-item")
         self.assertIn("connected", page.inner_text("#who"))
         self.assertEqual(page.inner_text(".wallet-item .tag"), "CONNECTED")
-        self.assertEqual(page.evaluate("window.ethereum.calls"), ["eth_requestAccounts", "personal_sign"])
+        # BASE11 (REALITY-BASE): connect asks for the address only. The old signature was never
+        # checked, so it is no longer asked for.
+        self.assertEqual(page.evaluate("window.ethereum.calls"), ["eth_requestAccounts"])
         page.wait_for_selector("#view-overview[data-state=ready]")
         page.click("#who .link")  # disconnect keeps the wallet, now watched
         page.wait_for_selector("#sign-in")
@@ -569,11 +571,14 @@ class PlatformPageTest(unittest.TestCase):
 
     # ---------- BASE11: the desk and its trade box ----------
     def w3d_loan(self):
-        """W3D's NVDAc loan as read from the fixture, and the lending price at the fixture time."""
+        """W3D's NVDAc loan and the NVDAc lending and pool prices at the fixture time."""
+        # Units from the page's decoder; prices from the feed and pool answers at full precision,
+        # debt decoded in Python from the raw Morpho answers (raw_debt_micro).
         out = node(REPLAY.replace("const W=require('./weekend.js'),", "const L=require('./loan.js'),") +
                    "const body=JSON.stringify(L.balanceRequests('%s'));"
-                   "Live.read(stub).then(x=>console.log(JSON.stringify({loan:L.parseWallet(f.answers[body]).loans[0],rows:x.rows})))" % W3D)
-        price = {r["stock"]: (Decimal(r["lending_usd"]), Decimal(r["pool_usd"])) for r in out["rows"]}
+                   "Live.read(stub).then(x=>console.log(JSON.stringify({loan:L.parseWallet(f.answers[body]).loans[0],lend8:x.exact.NVDAc.lending,pool8:x.exact.NVDAc.pool})))" % W3D)
+        price = {"NVDAc": (Decimal(repr(out["lend8"])), Decimal(repr(out["pool8"])))}
+        out["loan"]["debt"] = str(Decimal(self.raw_debt_micro(W3D, 0)) / Decimal(10 ** 6))
         return out["loan"], price
 
     def test_trade_box_plans_a_repay_with_independent_math(self):
@@ -612,7 +617,7 @@ class PlatformPageTest(unittest.TestCase):
                 page.click("#tr-go")
                 self.assertEqual(page.evaluate("window.__opened"), [[url, "_blank", "noopener"]])
                 page.wait_for_function("Number(document.getElementById('tr-code').dataset.bars) === 50")
-                self.assertIn("holds your 1.30 floor in all 50 hours read", page.inner_text("#tr-week"))
+                self.assertIn("holds the 1.30 floor in all 50 hours read", page.inner_text("#tr-week"))
                 page.fill("#tr-amount", "")
                 chips = page.locator("#tr-chips .chip")
                 self.assertEqual(chips.first.inner_text(), "To your floor" if to_floor > 0 else "Half")
@@ -634,11 +639,14 @@ class PlatformPageTest(unittest.TestCase):
         page.click("#tab-borrow")
         self.assertEqual(page.inner_text("#tr-in-label"), "You borrow")
         page.click("#tr-chips .chip")
-        self.assertEqual(page.input_value("#tr-amount"), "31.94")
+        loan, price = self.w3d_loan()
+        units, debt = Decimal(str(loan["units"])), Decimal(loan["debt"])
+        room = (units * min(price["NVDAc"]) * Decimal("0.625") / Decimal("1.30") - debt).quantize(Decimal("0.01"), rounding=ROUND_FLOOR)
+        self.assertEqual(Decimal(page.input_value("#tr-amount")), room)
         self.assertEqual(page.inner_text("#tr-go"), "Open the NVDAc market on Morpho")
-        self.assertEqual(page.eval_on_selector_all("#tr-details dd", "els => els[3].textContent"), "$333.33")
+        self.assertEqual(page.eval_on_selector_all("#tr-details dd", "els => els[3].textContent"), "$" + str((debt + room).quantize(Decimal("0.01"), rounding=ROUND_CEILING)))
         page.fill("#tr-amount", "50")
-        self.assertEqual(page.inner_text("#tr-go"), "Over the $31.94 room at today's prices")
+        self.assertEqual(page.inner_text("#tr-go"), f"Over the ${room} room at today's prices")
         self.assertTrue(page.is_disabled("#tr-go"))
         page.click("#tr-flip")
         self.assertEqual(page.get_attribute("#trade", "data-mode"), "repay")
@@ -659,6 +667,9 @@ class PlatformPageTest(unittest.TestCase):
         page.wait_for_function("document.getElementById('tr-loan').options.length === 4")
         first = page.eval_on_selector("#loan-list .loan-link", "a => a.getAttribute('href')")
         self.assertEqual(("#/weekend/" + page.input_value("#tr-loan")).lower(), first.lower())
+        # The row and the box price the same loan the same way.
+        row = page.inner_text("#loan-list .loan .h-sub").split(" ")[0]
+        self.assertEqual(page.inner_text("#tr-health"), row)
 
     def test_sample_borrower_for_a_judge_without_a_loan(self):
         page, errors = self.open(390)
@@ -723,6 +734,54 @@ class PlatformPageTest(unittest.TestCase):
         self.assertIn("No loan against NVDAc, TSLAc or AAPLc read", week)
         self.assertIn("Could not check", week)
         self.assertIn("for loans against other stocks", week)
+    def raw_debt_micro(self, wallet, i=0):
+        """Debt in micro-USDC decoded in Python from the raw Base answers: borrow shares to assets,
+        rounded up (Morpho SharesMathLib.toAssetsUp, virtual shares 1e6, virtual assets 1)."""
+        body = node("const L=require('./loan.js');console.log(JSON.stringify(JSON.stringify(L.balanceRequests('%s'))))" % wallet)
+        by = {a["id"]: a["result"] for a in FIX["answers"][body]}
+        words = lambda h: [int(h[2 + 64 * k: 2 + 64 * (k + 1)], 16) for k in range((len(h) - 2) // 64)]
+        borrow_shares = words(by[40 + i])[1]
+        m = words(by[50 + i])
+        num, den = borrow_shares * (m[2] + 1), m[3] + 10 ** 6
+        return -(-num // den)
+
+    def test_all_repays_the_exact_debt(self):
+        micro = self.raw_debt_micro(W3D, 0)  # NVDAc is the first market read
+        exact = Decimal(micro) / Decimal(10 ** 6)
+        page, errors = self.open()
+        self.add(page, W3D)
+        page.wait_for_selector("#trade[data-state=ready]")
+        page.click("#tr-chips .chip >> text=All")
+        self.assertEqual(Decimal(page.input_value("#tr-amount")), exact)
+        self.assertEqual(page.inner_text("#tr-verdict"), "No debt left")
+        self.assertEqual(page.inner_text("#tr-week"), "No debt left, so no weekend risk on this loan.")
+        self.assertEqual(page.eval_on_selector_all("#tr-details dd", "els => els[3].textContent"), "$0.00")
+        page.fill("#tr-amount", str(exact + Decimal("0.000001")))
+        self.assertEqual(page.inner_text("#tr-go"), "More than this loan owes")
+        self.assertEqual(errors, [])
+
+    def test_frozen_weekend_says_the_pool_margin(self):
+        # Sat 5 Dec: the lending price is frozen, so the lower price takes 0.71% off the pool.
+        page, errors = self.open(fix=SAT, at=SAT_TIME)
+        self.add(page, W3D)
+        page.wait_for_selector("#trade[data-state=ready]")
+        page.fill("#tr-amount", "10")
+        keys = page.eval_on_selector_all("#tr-details dt", "els => els.map(e => e.textContent)")
+        vals = page.eval_on_selector_all("#tr-details dd", "els => els.map(e => e.textContent)")
+        self.assertEqual(dict(zip(keys, vals))["While frozen, the pool counts"], "0.71% lower")
+        page.wait_for_function("document.getElementById('tr-week').textContent.startsWith('This weekend up to')")
+        self.assertEqual(errors, [])
+
+    def test_switching_loan_clears_the_amount(self):
+        page, _ = self.open()
+        self.add(page, W8E, W3D)
+        page.wait_for_function("document.getElementById('tr-loan').options.length === 2")
+        page.fill("#tr-amount", "1")
+        other = page.eval_on_selector("#tr-loan", "s => [...s.options].map(o => o.value).find(v => v !== s.value)")
+        page.select_option("#tr-loan", other)
+        self.assertEqual(page.input_value("#tr-amount"), "")
+        self.assertEqual(page.input_value("#tr-loan"), other)
+
 
 if __name__ == "__main__":
     unittest.main()

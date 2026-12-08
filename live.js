@@ -78,7 +78,10 @@
     }));
     const newest = Math.max(...rows.map((r) => r.updatedAt));
     const age = now - newest;
-    return { rows: out, block, now, frozen: age > FROZEN_AFTER_S, lending_age_s: age };
+    // Full precision, for the trade box: a cent-rounded price can put an amount on the wrong
+    // side of a threshold. Kept apart from rows, whose shape other pages read.
+    const exact = Object.fromEntries(rows.map((r) => [r.stock, { lending: Number(r.lend8) / 1e8, pool: Number(r.pool8) / 1e8 }]));
+    return { rows: out, exact, block, now, frozen: age > FROZEN_AFTER_S, lending_age_s: age };
   }
 
   function requests() {

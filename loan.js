@@ -150,10 +150,13 @@
 
   // Morpho debt: borrow shares to USDC, rounded up, as SharesMathLib.toAssetsUp does
   // (virtual shares 1e6, virtual assets 1). USDC has 6 decimals; returns a string in dollars.
-  function morphoDebt(borrowShares, totalBorrowAssets, totalBorrowShares) {
+  function morphoDebtMicro(borrowShares, totalBorrowAssets, totalBorrowShares) {
     const num = borrowShares * (totalBorrowAssets + 1n);
     const den = totalBorrowShares + 1000000n;
-    const micro = (num + den - 1n) / den;
+    return (num + den - 1n) / den; // USDC, 6 decimals, rounded up
+  }
+  function morphoDebt(borrowShares, totalBorrowAssets, totalBorrowShares) {
+    const micro = morphoDebtMicro(borrowShares, totalBorrowAssets, totalBorrowShares);
     const cents = (micro + 9999n) / 10000n; // round up to the cent
     return `${cents / 100n}.${String(cents % 100n).padStart(2, "0")}`;
   }
@@ -198,6 +201,22 @@
     ];
   }
 
+  // Exact debt per stock in micro-USDC (a string), from the same answers as parseWallet. Kept
+  // apart so parseWallet's shape stays as other pages read it.
+  function debtMicros(answers) {
+    const by = Object.fromEntries((answers || []).map((a) => [a.id, a]));
+    const words = (h) => (h && h !== "0x" ? h.slice(2).match(/.{64}/g).map((w) => BigInt("0x" + w)) : [0n, 0n, 0n, 0n]);
+    const out = {};
+    ORDER.forEach((s, i) => {
+      const pos = by[40 + i], mk = by[50 + i];
+      if (!pos || !mk || pos.error || mk.error) return;
+      const [, borrowShares] = words(pos.result);
+      const m = words(mk.result);
+      out[s] = borrowShares > 0n ? String(morphoDebtMicro(borrowShares, m[2], m[3])) : "0";
+    });
+    return out;
+  }
+
   // Loans in the OTHER markets: stock, units of collateral, USDC debt. Not priced here.
   function parseOther(answers) {
     const by = Object.fromEntries((answers || []).map((a) => [a.id, a]));
@@ -218,7 +237,7 @@
     return out;
   }
 
-  const api = { TOKENS, ORDER, BAND_PTS, MORPHO, MARKETS, MORPHO_LLTV_PCT, OTHER, readLoan, value, check, replay, balanceRequests, parseWallet, parseBalances, morphoDebt, otherRequests, parseOther };
+  const api = { TOKENS, ORDER, BAND_PTS, MORPHO, MARKETS, MORPHO_LLTV_PCT, OTHER, readLoan, value, check, replay, balanceRequests, parseWallet, parseBalances, morphoDebt, debtMicros, otherRequests, parseOther };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.StockLoan = api;
 })(typeof window !== "undefined" ? window : globalThis);

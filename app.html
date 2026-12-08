@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Stock Desk · the weekend platform for stock loans on Base</title>
-  <meta name="description" content="Your Morpho loans against NVDAc, TSLAc and AAPLc across your Base wallets, what the weekend does to each, and the rails your agents borrow inside.">
+  <meta name="description" content="Your Morpho loans against NVDAc, TSLAc and AAPLc across your Base wallets, what the weekend does to each, and and advisory rails for the agents that borrow for you.">
   <link rel="preload" href="fonts/newsreader-latin-variable.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="platform.css">
   <link rel="icon" href="data:,">
@@ -30,21 +30,21 @@
         <div class="desk-side">
           <p class="label">Your desk</p>
           <h1 id="ov-head" class="display">Your loan has a weekend.</h1>
-          <p class="lede" id="ov-lede">For people who borrow against stock tokens on Base, and their agents. Over a weekend the lending price for these stocks can stand still while Base keeps trading. See what that does to your loans against NVDAc, TSLAc and AAPLc.</p>
+          <p class="lede" id="ov-lede">For people who borrow against stock tokens on Base. Over a weekend the lending price can stand still while Base trades. See what that does to loans against NVDAc, TSLAc and AAPLc.</p>
           <dl class="stats" id="stats" hidden>
             <div><dt class="label">Wallets</dt><dd class="num" id="st-wallets"></dd></div>
-            <div><dt class="label">Borrowed · 3 stocks</dt><dd class="num" id="st-debt"></dd></div>
+            <div><dt class="label">Borrowed, loans read</dt><dd class="num" id="st-debt"></dd></div>
             <div><dt class="label">Closest health</dt><dd class="num" id="st-health"></dd></div>
             <div><dt class="label">Lender&rsquo;s price</dt><dd id="st-weekend"></dd></div>
           </dl>
           <!-- THE TRADE BOX: one loan, one move, what it does to health. Read only. -->
         <section class="trade" id="trade" data-testid="trade" data-mode="repay" data-state="empty" aria-label="Plan a repay or a borrow">
           <div class="tabs" role="tablist" aria-label="Move">
-            <button type="button" role="tab" id="tab-repay" data-mode="repay" aria-selected="true">Repay</button>
-            <button type="button" role="tab" id="tab-borrow" data-mode="borrow" aria-selected="false">Borrow</button>
+            <button type="button" role="tab" id="tab-repay" data-mode="repay" aria-selected="true" aria-controls="tr-panel">Repay</button>
+            <button type="button" role="tab" id="tab-borrow" data-mode="borrow" aria-selected="false" aria-controls="tr-panel">Borrow</button>
             <span class="tabs-note label case" id="tr-weekend"></span>
           </div>
-          <div class="panel">
+          <div class="panel" id="tr-panel" role="tabpanel" aria-labelledby="tr-in-label">
             <div class="panel-top"><span class="label case" id="tr-in-label">You repay</span><span class="label case" id="tr-owes"></span></div>
             <div class="panel-row">
               <input class="amount num" id="tr-amount" inputmode="decimal" placeholder="0" aria-label="Amount in USDC" autocomplete="off">
@@ -62,7 +62,7 @@
           <dl class="tr-details" id="tr-details"></dl>
           <button class="go-btn" id="tr-go" type="button">Connect your wallet</button>
           <button class="go-btn go-alt" id="tr-sample" type="button" hidden>Try a sample borrower</button>
-          <p class="note tr-note" id="tr-note">Read only. Stock Desk sends nothing and passes no amount. Morpho opens on this loan&rsquo;s market; you sign there.</p>
+          <p class="note tr-note" id="tr-note">Read only. Stock Desk sends nothing.</p>
         </section>
           <div class="loans" id="loans" hidden>
             <div class="loans-head">
@@ -138,7 +138,7 @@
     <!-- AGENTS AND RAILS -->
     <section class="view" id="view-agents" data-testid="agents" data-state="empty" hidden aria-labelledby="ag-head">
       <p class="label">Agents</p>
-      <h1 id="ag-head" class="display small">Rails your agent borrows inside.</h1>
+      <h1 id="ag-head" class="display small">Advisory rails for your agent.</h1>
       <p class="lede">Add the address your agent borrows from. Set what it may do. Each of its loans against NVDAc, TSLAc and AAPLc is checked against the rails, and every refusal says why. A loan against another stock is named, not checked.</p>
       <form class="add" id="add-agent" autocomplete="off">
         <div class="add-row two-in">
@@ -165,7 +165,7 @@
   </main>
 
   <footer class="foot">
-    <p class="label">Read only. Prices and loans are read in your browser from public Base RPCs, again every 5 minutes. Your wallets, agents and rails stay in this browser.</p>
+    <p class="label">Read only. Prices and loans are read in your browser from public Base RPCs, again every 5 minutes. The list of your wallets, agents and rails stays in this browser; wallet addresses go to those public RPCs to read their loans.</p>
     <p class="label" id="foot-src"></p>
     <p class="label"><a href="index.html">The earlier single-loan check</a> · <a href="evidence.html">Evidence</a></p>
   </footer>
