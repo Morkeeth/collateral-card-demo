@@ -754,12 +754,11 @@ class PlatformPageTest(unittest.TestCase):
         self.assertIn("That clears the debt as Morpho last recorded it", page.inner_text("#tr-week"))
         self.assertIn("Interest may have added since; repay-all on Morpho pays the exact amount.", page.inner_text("#tr-week"))
         self.assertEqual(page.eval_on_selector_all("#tr-details dd", "els => els[3].textContent"), "$0.00")
-        # The cent figure the box shows ("Owes $301.39") means the whole debt.
-        shown = exact.quantize(Decimal("0.01"), rounding=ROUND_CEILING)
-        page.fill("#tr-amount", str(shown))
-        self.assertEqual(Decimal(page.input_value("#tr-amount")), exact)
-        page.fill("#tr-amount", str(shown + Decimal("0.000001")))
+        # Codex round 6: a micro-USDC over the debt is refused, never rewritten into a payoff.
+        page.fill("#tr-amount", str(exact + Decimal("0.000001")))
+        self.assertEqual(page.input_value("#tr-amount"), str(exact + Decimal("0.000001")))
         self.assertEqual(page.inner_text("#tr-go"), "More than this loan owes")
+        self.assertIn(f"owes exactly {exact} USDC", page.inner_text("#tr-week"))
         self.assertEqual(errors, [])
 
     def test_frozen_weekend_says_the_pool_margin(self):

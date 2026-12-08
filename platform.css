@@ -114,7 +114,7 @@ main { flex: 1; padding: 0 var(--gut); }
 .chip:hover { color: var(--cream); }
 .flip { justify-self: center; width: 40px; height: 40px; margin: -20px 0; z-index: 1; position: relative; border-radius: 50%; border: 4px solid var(--ink-2); background: #1f1e1b; color: var(--cream); display: grid; place-items: center; padding: 0; }
 .flip svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; transition: transform 200ms ease-out; }
-#tr-health { flex: none; width: auto; }
+#tr-health { flex: 0 1 auto; min-width: 0; width: auto; overflow-wrap: anywhere; }
 .trade[data-verdict=under_floor] #tr-health { color: var(--under); }
 .trade[data-verdict=at_risk] #tr-health, .trade[data-verdict=liquidatable] #tr-health { color: var(--liq); text-decoration: underline; }
 #tr-verdict { text-align: right; }
@@ -127,7 +127,7 @@ main { flex: 1; padding: 0 var(--gut); }
 .go-btn:disabled { background: #1f1e1b; color: var(--cream-3); cursor: default; }
 .go-alt { background: transparent; color: var(--cream); border: 1px solid var(--cream-3); padding: 14px; }
 .tr-details dd.warn { color: var(--under); }
-.tr-note { text-align: center; font-size: 12px; margin: 4px 0 2px; color: var(--cream-3); }
+.tr-note { text-align: center; font-size: 12px; margin: 4px 0 2px; color: var(--cream-2); }
 
 /* one level down */
 .below { margin-top: clamp(56px, 8vw, 112px); }

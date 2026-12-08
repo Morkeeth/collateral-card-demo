@@ -113,7 +113,11 @@
     if (!liveP || Date.now() - liveAt > 5 * 60 * 1000) {
       liveAt = Date.now();
       liveP = Live.read(fetch.bind(root)).then((x) => {
-        if (live && live.frozen !== x.frozen) { weekends.clear(); const mk = document.getElementById("market"); if (mk) mk.dataset.state = "loading"; } // a feed froze or reopened: weekend reads are stale
+        if (live && live.frozen !== x.frozen) { // a feed froze or reopened: weekend reads are stale
+          weekends.clear(); marketGen++;
+          const mk = document.getElementById("market"); if (mk) mk.dataset.state = "loading";
+          live = x; if (!$("view-overview").hidden) renderMarket();
+        }
         live = x; return x;
       }, (e) => { liveP = null; throw e; });
     }
@@ -290,7 +294,7 @@
       o.value = tradeKey(r); o.title = `${r.l.stock} in ${r.l.wallet.address}`; sel.append(o);
     }
     const partial = status && (status.failed || status.unread);
-    if (!rows.length) sel.append(make("option", "", partial ? "Not read" : "No loan yet"));
+    if (!rows.length) sel.append(make("option", "", partial ? "Not read" : store.wallets.length ? "No supported loan read" : "No loan yet"));
     // Open on the loan closest to its floor. Once the visitor picks a loan or types an amount,
     // keep that loan while it exists; clear an amount typed for a loan that is gone.
     const held = (trade.picked || $("tr-amount").value.trim() !== "") && rows.some((r) => tradeKey(r) === trade.key);
@@ -418,8 +422,7 @@
     for (const c of document.querySelectorAll("#tr-chips .chip")) c.disabled = false;
     let am = tradeAmount();
     if (am == null) { out("-", "", "Type a positive amount in USDC with digits and a point, like 100 or 25.50.", now, owes); setGo("Enter an amount", "none"); return; }
-    if (am > dm && am <= ((dm + 9999n) / 10000n) * 10000n) $("tr-amount").value = microText(am = dm); // the shown cent figure means the whole debt
-    if (am > dm) { out("-", "", `This loan owes ${microText(dm)} USDC. Repay that much or less.`, now, owes); setGo("More than this loan owes", "none"); return; }
+    if (am > dm) { out("-", "", `This loan owes exactly ${microText(dm)} USDC as Morpho last recorded it. Repay that much or less, or use All.`, now, owes); setGo("More than this loan owes", "none"); return; }
     const afterM = dm - am;
     const after = Number(afterM) / 1e6;
     const loan = { ...r.loan, debt: after };
@@ -428,7 +431,7 @@
     const ux = { NVDAc: 0, TSLAc: 0, AAPLc: 0 }; ux[r.l.stock] = units;
     const [mon] = L.replay({ ...loan, units: ux }, p, [{ weekend: "", moves: { NVDAc: MONDAY, TSLAc: MONDAY, AAPLc: MONDAY } }]);
     const hPool = after > 0 ? (units * p[r.l.stock].pool * loan.cf) / after : Infinity;
-    const word = { OK: "Above your floor today", UNDER_FLOOR: "Under your floor", AT_RISK: "Under 1.00 on the lower price", LIQUIDATABLE: "Under 1.00, can be liquidated", NO_DEBT: "No debt left at this read" }[c2.verdict];
+    const word = { OK: "Above your floor today", UNDER_FLOOR: "Under your floor", AT_RISK: "Under 1.00 on the lower price", LIQUIDATABLE: "Estimated under 1.00 on the lender's price", NO_DEBT: "No debt left at this read" }[c2.verdict];
     out(h2(c2.health), am === 0n ? `Now, ${word.toLowerCase()}` : word, "", am === 0n ? "" : now, owes);
     $("tr-est").hidden = false;
     box.dataset.verdict = c2.verdict.toLowerCase();
@@ -451,7 +454,7 @@
         const g = W.grade(wk.bars, { units, debt: after, cf: r.loan.cf, floor: store.floor }, wk.frozen.price);
         const s = W.summary(g, wk.frozen, wk.reopen);
         const read = g.filter((b) => b.health != null).length;
-        if (!read) { $("tr-week").textContent = "No hour of last weekend could be read from Base."; return; }
+        if (!read) { $("tr-week").textContent = wk.live ? "No hour of this weekend has been read from Base yet." : "No hour of last weekend could be read from Base."; return; }
         const when = wk.live ? `Modeled on this weekend's prices up to ${at(g[g.length - 1].t)}` : "Modeled on last weekend's prices";
         const low = g.filter((b) => b.health != null).reduce((m2, b) => (m2 == null || b.health < m2.health ? b : m2), null);
         drawCode(code, g, `${r.l.stock}, ${wk.live ? "this" : "last"} weekend at this loan size, ${read} of ${g.length} hours read. Lowest health ${h2(low.health)} at ${at(low.t)}; ${s.under_floor_hours} hours under the floor.`);
@@ -540,11 +543,14 @@
   }
 
   // The first screen's barcode: each stock's last weekend, stacked, market only.
+  let marketGen = 0;
   async function renderMarket() {
     const fig = $("market");
     const box = $("market-rows");
     if (fig.dataset.state === "ready") return;
+    const gen = marketGen;
     const reads = await Promise.all(Live.STOCKS.map((s) => readWeekend(s.stock).then((wk) => ({ s, wk }), () => ({ s, wk: null }))));
+    if (gen !== marketGen) return; // the feeds changed state while this read ran: a newer render owns the chart
     box.replaceChildren();
     const ok = reads.filter((x) => x.wk);
     let span = { from: Math.min(...ok.map((x) => x.wk.bars.length ? x.wk.bars[0].t : Infinity)),
