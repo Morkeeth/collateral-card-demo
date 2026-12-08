@@ -107,7 +107,7 @@ main { flex: 1; padding: 0 var(--gut); }
 .pill::after { content: ""; position: absolute; right: 15px; top: 50%; width: 6px; height: 6px; border-right: 1.5px solid var(--ink); border-bottom: 1.5px solid var(--ink); transform: translateY(-70%) rotate(45deg); pointer-events: none; }
 .pill select:disabled { background: #2a2825; color: var(--cream-3); cursor: default; }
 .chips { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
-.chip { background: #1f1e1b; border: 0; border-radius: 999px; padding: 6px 11px; cursor: pointer; font: 500 11px/1 var(--mono); letter-spacing: 0.04em; color: var(--cream-2); }
+.chip { background: #1f1e1b; border: 0; border-radius: 999px; padding: 9px 13px; min-height: 32px; cursor: pointer; font: 500 11px/1 var(--mono); letter-spacing: 0.04em; color: var(--cream-2); }
 .chip:hover { color: var(--cream); }
 .flip { justify-self: center; width: 40px; height: 40px; margin: -20px 0; z-index: 1; position: relative; border-radius: 50%; border: 4px solid var(--ink-2); background: #1f1e1b; color: var(--cream); display: grid; place-items: center; cursor: pointer; padding: 0; }
 .flip svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; transition: transform 200ms ease-out; }
@@ -245,7 +245,7 @@ input[type=checkbox] { accent-color: var(--ink); width: 16px; height: 16px; }
   .pill select { max-width: 170px; font-size: 16px; }
   .bar { gap: 12px 20px; padding-top: 14px; padding-bottom: 12px; }
   .nav { width: 100%; }
-  .who[data-signed=no] { display: none; }
+  body[data-route=overview] .who[data-signed=no] { display: none; } /* the desk's box offers Connect */
   .who { width: 100%; }
   #view-overview { padding-top: 24px; }
   #view-overview .lede { margin-bottom: 22px; }
@@ -254,9 +254,9 @@ input[type=checkbox] { accent-color: var(--ink); width: 16px; height: 16px; }
   .stats > div + div { padding-left: 12px; }
   .stats dd.num { font-size: 19px; }
   #view-overview[data-state=empty] .trade { margin-top: 0; }
-  .go { display: none; }
+  .go { width: 30px; height: 30px; }
   .nav { gap: 16px; }
-  .loan-link { grid-template-columns: 1fr auto; grid-template-areas: "id h" "code code" "meta meta"; }
+  .loan-link { grid-template-columns: 1fr auto; grid-template-areas: "id h" "code go" "meta meta"; }
   .loan-h { justify-items: end; }
   .wallet-item { grid-template-columns: minmax(0, 1fr) auto; }
   .stock, .h-num, .amount, #tr-health, .stats dd { overflow-wrap: anywhere; }

@@ -212,7 +212,9 @@
       if (!pos || !mk || pos.error || mk.error) return;
       const [, borrowShares] = words(pos.result);
       const m = words(mk.result);
+      // m[4]: the market's lastUpdate. Debt here is as of that moment; interest since is not in it.
       out[s] = borrowShares > 0n ? String(morphoDebtMicro(borrowShares, m[2], m[3])) : "0";
+      out[s + "@"] = Number(m[4] || 0n);
     });
     return out;
   }

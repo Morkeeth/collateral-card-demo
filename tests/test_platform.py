@@ -654,11 +654,11 @@ class PlatformPageTest(unittest.TestCase):
         self.assertEqual(page.get_attribute("#trade", "data-mode"), "repay")
         self.assertEqual(page.input_value("#tr-amount"), "", "a switch of mode never carries an amount over")
         # Amounts are digits and a point only; a comma or a hex number is refused, never guessed.
-        for bad in ("1,5", "0x10", "1.2.3", "-5", "abc", "1e9", "9" * 13):
+        for bad in ("1,5", "0x10", "1.2.3", "-5", "abc", "1e9", "9" * 13, "1$2", "1 00", "$$1"):
             page.fill("#tr-amount", bad)
             self.assertEqual(page.inner_text("#tr-go"), "Enter an amount", bad)
             self.assertEqual(page.inner_text("#tr-health"), "-", bad)
-        page.fill("#tr-amount", "$1 00")
+        page.fill("#tr-amount", "$100")
         self.assertEqual(page.eval_on_selector_all("#tr-details dd", "els => els[3].textContent"), "$201.39")
         self.assertEqual(errors, [])
 
@@ -703,7 +703,7 @@ class PlatformPageTest(unittest.TestCase):
         page, _ = self.open(390)
         page.click("#tr-go")
         self.assertIn("No browser wallet found", page.inner_text("#tr-week"), "said where the visitor is looking")
-        self.assertEqual(page.inner_text("#tr-note"), "Connecting shares your wallet's address with this page. Nothing is signed or sent.")
+        self.assertEqual(page.inner_text("#tr-note"), "Connecting shares your wallet's address with this page. Nothing is signed and no transaction is sent. The address goes to public Base RPCs to read its loans.")
         page.click("#tr-sample")
         page.wait_for_selector("#trade[data-state=ready]")
         self.assertEqual(page.inner_text("#add-note"), "")
@@ -758,10 +758,14 @@ class PlatformPageTest(unittest.TestCase):
         self.assertEqual(Decimal(page.input_value("#tr-amount")), exact)
         # Codex round 3: the read is a snapshot; interest keeps adding, so the box never promises zero.
         self.assertEqual(page.inner_text("#tr-verdict"), "No debt left at this read")
-        self.assertIn("Interest adds to it every block", page.inner_text("#tr-week"))
+        self.assertIn("Interest has added to it since", page.inner_text("#tr-week"))
         self.assertIn("repay-all on Morpho", page.inner_text("#tr-week"))
         self.assertEqual(page.eval_on_selector_all("#tr-details dd", "els => els[3].textContent"), "$0.00")
-        page.fill("#tr-amount", str(exact + Decimal("0.000001")))
+        # The cent figure the box shows ("Owes $301.39") means the whole debt.
+        shown = exact.quantize(Decimal("0.01"), rounding=ROUND_CEILING)
+        page.fill("#tr-amount", str(shown))
+        self.assertEqual(Decimal(page.input_value("#tr-amount")), exact)
+        page.fill("#tr-amount", str(shown + Decimal("0.000001")))
         self.assertEqual(page.inner_text("#tr-go"), "More than this loan owes")
         self.assertEqual(errors, [])
 
@@ -821,6 +825,53 @@ class PlatformPageTest(unittest.TestCase):
         self.tick_until(page, "#trade[data-state=ready]")
         self.assertEqual(page.input_value("#tr-amount"), "100")
         self.assertEqual(page.inner_text("#tr-go"), "Open the NVDAc market on Morpho")
+    def test_to_your_floor_lifts_health_to_the_floor(self):
+        # Codex round 4: the chip's amount must reach the floor, and a cent less must not.
+        loan, price = self.w3d_loan()
+        units, debt = Decimal(str(loan["units"])), Decimal(loan["debt"])
+        floor = Decimal("1.50")  # W3D sits near 1.43, so it is under this floor
+        h = lambda d: units * min(price["NVDAc"]) * Decimal("0.625") / d
+        page, errors = self.open()
+        self.add(page, W3D)
+        page.wait_for_selector("#view-overview[data-state=ready]")
+        page.fill("#floor", "1.50")
+        page.dispatch_event("#floor", "change")
+        page.wait_for_selector("#trade[data-state=ready]")
+        page.wait_for_function("document.getElementById('st-health').textContent.startsWith('1.4')")
+        page.click("#tr-chips .chip >> text=To your floor")
+        got = page.input_value("#tr-amount")
+        self.assertRegex(got, r"^\d+\.?\d*$", page.inner_text("#tr-chips"))
+        amt = Decimal(got)
+        self.assertGreaterEqual(h(debt - amt), floor)
+        self.assertLess(h(debt - amt + Decimal("0.01")), floor)
+        self.assertEqual(errors, [])
+
+    def test_a_failed_wallet_keeps_its_loan_picked(self):
+        # Codex round 4: one wallet fails at the re-read, another loads. The picked loan stays
+        # named as not read, with its amount, instead of the box swapping to the other loan.
+        ctx = self.browser.new_context(viewport={"width": 1440, "height": 900})
+        self.addCleanup(ctx.close)
+        ctx.clock.install(time=datetime.fromtimestamp(FIX_TIME, timezone.utc))
+        page = ctx.new_page()
+        stub(page)
+        page.goto(self.url)
+        self.add(page, W8E, W3D)
+        page.wait_for_function("document.getElementById('tr-loan').options.length === 2")
+        key = W3D.lower() + "/NVDAc"
+        page.select_option("#tr-loan", key)
+        page.fill("#tr-amount", "50")
+        page.locator("#tr-amount").blur()
+        body = node("const L=require('./loan.js');console.log(JSON.stringify(JSON.stringify(L.balanceRequests('%s'))))" % W3D)
+        for host in HOSTS:
+            page.unroute(host)
+        stub(page, fix={**FIX, "answers": {k: v for k, v in FIX["answers"].items() if k != body}})
+        page.clock.run_for(5 * 60 * 1000 + 1000)
+        self.tick_until(page, "#tr-loan[data-failed=true]")
+        self.assertEqual(page.input_value("#tr-loan"), key)
+        self.assertEqual(page.input_value("#tr-amount"), "50")
+        self.assertEqual(page.inner_text("#tr-go"), "Could not read this loan")
+        self.assertIn("(not read)", page.inner_text("#tr-loan"))
+
 
 if __name__ == "__main__":
     unittest.main()
