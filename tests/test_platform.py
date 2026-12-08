@@ -502,7 +502,9 @@ class PlatformPageTest(unittest.TestCase):
     def test_no_browser_wallet_says_so(self):
         page, _ = self.open()
         page.click("#sign-in")
-        self.assertIn("No browser wallet found", page.inner_text("#add-note"))
+        # BASE11: with no loan yet, it is said once, inside the trade box.
+        self.assertIn("No browser wallet found", page.inner_text("#tr-week"))
+        self.assertEqual(page.inner_text("#add-note"), "")
 
     def test_base_down_is_said_plainly(self):
         page, errors = self.open(mode="fail")
@@ -652,7 +654,7 @@ class PlatformPageTest(unittest.TestCase):
         self.assertEqual(page.get_attribute("#trade", "data-mode"), "repay")
         self.assertEqual(page.input_value("#tr-amount"), "", "a switch of mode never carries an amount over")
         # Amounts are digits and a point only; a comma or a hex number is refused, never guessed.
-        for bad in ("1,5", "0x10", "1.2.3", "-5", "abc", "1e9"):
+        for bad in ("1,5", "0x10", "1.2.3", "-5", "abc", "1e9", "9" * 13):
             page.fill("#tr-amount", bad)
             self.assertEqual(page.inner_text("#tr-go"), "Enter an amount", bad)
             self.assertEqual(page.inner_text("#tr-health"), "-", bad)
@@ -701,6 +703,7 @@ class PlatformPageTest(unittest.TestCase):
         page, _ = self.open(390)
         page.click("#tr-go")
         self.assertIn("No browser wallet found", page.inner_text("#tr-week"), "said where the visitor is looking")
+        self.assertEqual(page.inner_text("#tr-note"), "Connecting shares your wallet's address with this page. Nothing is signed or sent.")
         page.click("#tr-sample")
         page.wait_for_selector("#trade[data-state=ready]")
         self.assertEqual(page.inner_text("#add-note"), "")
@@ -753,8 +756,10 @@ class PlatformPageTest(unittest.TestCase):
         page.wait_for_selector("#trade[data-state=ready]")
         page.click("#tr-chips .chip >> text=All")
         self.assertEqual(Decimal(page.input_value("#tr-amount")), exact)
-        self.assertEqual(page.inner_text("#tr-verdict"), "No debt left")
-        self.assertEqual(page.inner_text("#tr-week"), "No debt left, so no weekend risk on this loan.")
+        # Codex round 3: the read is a snapshot; interest keeps adding, so the box never promises zero.
+        self.assertEqual(page.inner_text("#tr-verdict"), "No debt left at this read")
+        self.assertIn("Interest adds to it every block", page.inner_text("#tr-week"))
+        self.assertIn("repay-all on Morpho", page.inner_text("#tr-week"))
         self.assertEqual(page.eval_on_selector_all("#tr-details dd", "els => els[3].textContent"), "$0.00")
         page.fill("#tr-amount", str(exact + Decimal("0.000001")))
         self.assertEqual(page.inner_text("#tr-go"), "More than this loan owes")
@@ -782,6 +787,40 @@ class PlatformPageTest(unittest.TestCase):
         self.assertEqual(page.input_value("#tr-amount"), "")
         self.assertEqual(page.input_value("#tr-loan"), other)
 
+    def tick_until(self, page, sel):
+        for _ in range(40):
+            if page.locator(sel).count():
+                return
+            page.clock.run_for(500)
+            page.wait_for_timeout(50)
+        self.fail(f"never reached {sel}")
+
+    def test_a_failed_read_keeps_the_draft(self):
+        # Codex round 3: Base failing at the 5-minute re-read keeps the loan and amount.
+        ctx = self.browser.new_context(viewport={"width": 1440, "height": 900})
+        self.addCleanup(ctx.close)
+        ctx.clock.install(time=datetime.fromtimestamp(FIX_TIME, timezone.utc))
+        page = ctx.new_page()
+        stub(page)
+        page.goto(self.url)
+        self.add(page, W3D)
+        page.wait_for_selector("#trade[data-state=ready]")
+        page.fill("#tr-amount", "100")
+        page.locator("#tr-amount").blur()
+        for host in HOSTS:
+            page.unroute(host)
+        stub(page, "fail")
+        page.clock.run_for(5 * 60 * 1000 + 1000)
+        self.tick_until(page, "#trade[data-state=failed]")  # the other-markets retry waits 1 s of page time
+        self.assertTrue(page.is_disabled("#tr-go"))
+        self.assertEqual(page.input_value("#tr-amount"), "100")
+        for host in HOSTS:
+            page.unroute(host)
+        stub(page)
+        page.clock.run_for(5 * 60 * 1000 + 1000)
+        self.tick_until(page, "#trade[data-state=ready]")
+        self.assertEqual(page.input_value("#tr-amount"), "100")
+        self.assertEqual(page.inner_text("#tr-go"), "Open the NVDAc market on Morpho")
 
 if __name__ == "__main__":
     unittest.main()

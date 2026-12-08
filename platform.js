@@ -182,6 +182,7 @@
   let overviewSeq = 0;
   async function renderOverview() {
     const seq = ++overviewSeq;
+    renderWho();
     const sec = $("view-overview");
     const has = store.wallets.length > 0;
     $("loans").hidden = !has;
@@ -232,7 +233,7 @@
     drawStats(rows, debt, data.failed.length > 0);
     drawUnread(others);
     renderTrade(rows, {
-      unread: data.failed.map(walletName).join(", "), unchecked: data.unchecked.map(walletName).join(", "),
+      unread: data.failed.map(walletName).join(", "), failedAddrs: data.failed.map((w) => w.address.toLowerCase()), unchecked: data.unchecked.map(walletName).join(", "),
       others: others.length ? `${loanWord(others.length)} against ${listStocks(others.map((o) => o.stock))}, ${usd(sumDebt(others))} borrowed,` : "", othersCount: others.length });
     $("foot-src").textContent = `Prices from Base block ${live.block.number} (${at(live.block.time)}) through ${new URL(live.rpc).host}.`;
   }
@@ -246,7 +247,7 @@
     $("st-health").textContent = rows.length ? `${h2(rows[0].c.health)} ${rows[0].l.stock}` : "none read";
     // live.frozen: no lending update for over an hour (live.js). Said as that, no more.
     $("st-weekend").textContent = live.frozen ? `Frozen ${Math.floor(live.lending_age_s / 3600)} h` : `${Math.max(1, Math.round(live.lending_age_s / 60))} min old`;
-    $("st-weekend").title = live.frozen ? "No lending price update for over an hour" : "Minutes since the newest lending price update";
+    $("st-weekend").title = "Newest update across the NVDAc, TSLAc and AAPLc feeds. Frozen means none updated for an hour; then the Base pool counts 0.71% lower. The box shows its own stock's update.";
   }
 
   // ---------- the trade box ----------
@@ -287,16 +288,20 @@
     // Open on the loan closest to its floor. Once the visitor picks a loan or types an amount,
     // keep that loan while it exists; clear an amount typed for a loan that is gone.
     const held = (trade.picked || $("tr-amount").value.trim() !== "") && rows.some((r) => tradeKey(r) === trade.key);
-    if (!held) {
+    // A failed read keeps the draft for the next one: Base down, or the picked loan's wallet unread.
+    const keyWallet = trade.key ? trade.key.split("/")[0] : null;
+    const failedRead = status && ((status.failed && !rows.length) || (keyWallet && (status.failedAddrs || []).includes(keyWallet)));
+    if (!held && !failedRead) {
       trade.picked = false;
       const next = rows.length ? tradeKey(rows[0]) : null;
       if (trade.key && next !== trade.key) $("tr-amount").value = "";
       trade.key = next;
     }
-    if (trade.key) sel.value = trade.key;
+    const live2 = rows.some((r) => tradeKey(r) === trade.key);
+    if (live2) sel.value = trade.key;
     sel.disabled = !rows.length;
     $("tr-amount").disabled = !rows.length;
-    $("trade").dataset.state = rows.length ? "ready" : status && status.failed ? "failed" : "empty";
+    $("trade").dataset.state = live2 ? "ready" : failedRead || (status && status.failed) ? "failed" : "empty";
     updateTrade();
   }
 
@@ -306,7 +311,7 @@
     const raw = $("tr-amount").value.replace(/[$\s]/g, "");
     if (raw === "") return 0n;
     const m = /^(\d*)(?:\.(\d{0,6}))?$/.exec(raw);
-    if (!m || (m[1] === "" && !m[2])) return null;
+    if (!m || (m[1] === "" && !m[2]) || m[1].length > 12) return null; // up to 999,999,999,999 USDC
     return BigInt(m[1] || "0") * 1000000n + BigInt((m[2] || "").padEnd(6, "0"));
   }
 
@@ -317,7 +322,7 @@
     go.disabled = action === "none";
     if (href) go.dataset.href = href; else delete go.dataset.href;
     $("tr-note").textContent = action === "connect"
-      ? "Connecting asks your wallet to sign a short message. It sends no transaction. Stock Desk reads only."
+      ? "Connecting shares your wallet's address with this page. Nothing is signed or sent."
       : action === "morpho" ? "Read only. Stock Desk sends nothing and passes no amount. Morpho opens on this loan's market, where you sign with your own wallet."
       : "Read only. Stock Desk sends nothing.";
   }
@@ -333,9 +338,10 @@
       b.setAttribute("aria-selected", String(on)); b.tabIndex = on ? 0 : -1;
     }
     $("tr-in-label").textContent = repay ? "You repay" : "You borrow";
-    $("tr-weekend").textContent = "Read only";
+    $("tr-weekend").textContent = "";
+    $("tr-week").classList.remove("warn");
     const code = $("tr-code");
-    code.replaceChildren(); delete code.dataset.bars; code.setAttribute("aria-label", "");
+    code.replaceChildren(); delete code.dataset.bars; code.setAttribute("aria-label", ""); code.setAttribute("aria-hidden", "true");
     const details = $("tr-details");
     details.replaceChildren();
     const out = (h, v, why, now, owes) => {
@@ -403,7 +409,7 @@
     const ux = { NVDAc: 0, TSLAc: 0, AAPLc: 0 }; ux[r.l.stock] = units;
     const [mon] = L.replay({ ...loan, units: ux }, p, [{ weekend: "", moves: { NVDAc: MONDAY, TSLAc: MONDAY, AAPLc: MONDAY } }]);
     const hPool = after > 0 ? (units * p[r.l.stock].pool * loan.cf) / after : Infinity;
-    const word = { OK: "Above your floor", UNDER_FLOOR: "Under your floor", AT_RISK: "Under 1.00 on the lower price", LIQUIDATABLE: "Under 1.00, can be liquidated", NO_DEBT: "No debt left" }[c2.verdict];
+    const word = { OK: "Above your floor today", UNDER_FLOOR: "Under your floor", AT_RISK: "Under 1.00 on the lower price", LIQUIDATABLE: "Under 1.00, can be liquidated", NO_DEBT: "No debt left at this read" }[c2.verdict];
     out(h2(c2.health), am === 0n ? `Now, ${word.toLowerCase()}` : word, "", am === 0n ? "" : now, owes);
     box.dataset.verdict = c2.verdict.toLowerCase();
     const dd = (k, v, low) => details.append(make("dt", "label case", k), make("dd", low ? "num warn" : "num", v));
@@ -414,7 +420,7 @@
     dd("Debt after", usd(up(after)));
     const feed = live.rows.find((x) => x.stock === r.l.stock);
     if (feed && feed.lending_at) dd(`${r.l.stock} lending price from`, at(feed.lending_at));
-    if (afterM <= 0n) $("tr-week").textContent = "No debt left, so no weekend risk on this loan.";
+    if (afterM <= 0n) $("tr-week").textContent = "That is the whole debt as read. Interest adds to it every block, so to close the loan use repay-all on Morpho.";
     else {
       // The barcode: last weekend's hours, graded on this loan at its new size. A newer update
       // (another amount, loan, mode or a re-read) makes this answer stale, so it is dropped.
@@ -426,8 +432,11 @@
         const read = g.filter((b) => b.health != null).length;
         if (!read) { $("tr-week").textContent = "No hour of last weekend could be read from Base."; return; }
         const when = wk.live ? `This weekend up to ${at(g[g.length - 1].t)}` : "At last weekend's prices";
-        drawCode(code, g, `${r.l.stock}, ${wk.live ? "this" : "last"} weekend at this loan size, ${read} of ${g.length} hours read, against your floor`);
+        const low = g.filter((b) => b.health != null).reduce((m2, b) => (m2 == null || b.health < m2.health ? b : m2), null);
+        drawCode(code, g, `${r.l.stock}, ${wk.live ? "this" : "last"} weekend at this loan size, ${read} of ${g.length} hours read. Lowest health ${h2(low.health)} at ${at(low.t)}; ${s.under_floor_hours} hours under the floor.`);
+        code.removeAttribute("aria-hidden");
         const gaps = read < g.length ? ` ${g.length - read} of ${g.length} hours were not read.` : "";
+        $("tr-week").classList.toggle("warn", s.under_floor_hours > 0);
         $("tr-week").textContent = s.under_floor_hours === 0
           ? `${when}, at this size, it holds the ${store.floor.toFixed(2)} floor in all ${read} hours read.${gaps}`
           : `${when}, at this size, it is under the ${store.floor.toFixed(2)} floor for ${s.under_floor_hours} of ${read} hours read.${gaps}`;
@@ -577,11 +586,12 @@
     if (!r) {
       $("wk-head").textContent = store.wallets.length ? `No loan against ${pick} in your wallets.` : `${pick}, ${wk.live ? "this" : "last"} weekend.`;
     } else if (s.under_floor_hours === 0) {
-      $("wk-head").textContent = wk.live ? "So far this weekend, this loan has held your floor every hour." : "At last weekend's prices, this loan held your floor every hour.";
+      $("wk-head").textContent = (wk.live ? "So far this weekend, this loan has held your floor every hour" : "At last weekend's prices, this loan held your floor every hour") +
+        (s.missing ? ` read. ${s.missing} hours were not read.` : ".");
     } else {
       $("wk-head").textContent = wk.live ? `So far this weekend, this loan has been under your floor for ${s.under_floor_hours} of ${g.length} hours.` : `At last weekend's prices, this loan was under your floor for ${s.under_floor_hours} of ${g.length} hours.`;
     }
-    $("wk-lede").textContent = `Your lender's price for ${pick} stood at $${wk.frozen.price.toFixed(2)} for ${wk.live ? "the last " : ""}${span}. Base traded on. Each bar is the Base pool price at one hour against that frozen price: above the line when higher, below when lower. ${loan ? "Its colour is where that hour left this loan, at today's size, against your floor: on the lower of the frozen price and the Base price less a 0.71 point margin." : ""}`;
+    $("wk-lede").textContent = `Your lender's price for ${pick} stood at $${wk.frozen.price.toFixed(2)} for ${wk.live ? "the last " : ""}${span}. Base traded on. Each bar is the Base pool price at one hour against that frozen price: above the line when higher, below when lower. ${loan ? "Its colour is where that hour left this loan, at today's size, against your floor: on the lower of the frozen price and the Base price less a 0.71 point margin. That margin is the error band of our weekend forecast, fitted on past weekends." : ""}`;
     const facts = $("wk-facts");
     facts.replaceChildren();
     const fact = (k, v) => { facts.append(make("dt", "label", k), make("dd", "num", v)); };
@@ -789,7 +799,7 @@
   async function signIn() {
     const eth = root.ethereum;
     if (!eth || !eth.request) {
-      $("add-note").textContent = "No browser wallet found. Paste an address to watch it instead.";
+      if (trade.rows.length) $("add-note").textContent = "No browser wallet found. Paste an address to watch it instead.";
       trade.notice = "No browser wallet found in this browser. Add an address below, or try the sample borrower.";
       if (location.hash.replace(/^#\/?/, "")) location.hash = "#/"; else updateTrade();
       return;
@@ -811,7 +821,8 @@
   function renderWho() {
     const who = $("who");
     who.replaceChildren();
-    who.dataset.signed = store.signed ? "yes" : "no"; // on a phone the box's own button connects
+    // On a phone, the header hides Connect only while the empty box offers it.
+    who.dataset.signed = store.signed ? "yes" : store.wallets.length ? "watching" : "no";
     if (store.signed) {
       who.append(make("span", "label", `${short(store.signed)} · connected`));
       const out = make("button", "link", "Disconnect"); out.type = "button";
