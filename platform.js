@@ -13,7 +13,14 @@
   const make = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
   const short = (a) => `${a.slice(0, 6)}…${a.slice(-4)}`;
   const usd = (x) => "$" + x.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const h2 = (h) => (Number.isFinite(h) ? (Math.floor(h * 100 + 1e-9) / 100).toFixed(2) : "no debt"); // 1.13 stays 1.13
+  // Health to two places, always rounded down and never above the true value, so a health
+  // under 1.00 or under the floor never prints as 1.00 or as the floor. 1.13 stays 1.13.
+  const h2 = (h) => {
+    if (!Number.isFinite(h)) return "no debt";
+    let v = Math.floor(Number((h * 100).toPrecision(12)));
+    if (v / 100 > h) v -= 1;
+    return (v / 100).toFixed(2);
+  };
   const pct = (x, d = 1) => `${x > 0 ? "+" : ""}${(x * 100).toFixed(d)}%`;
   const utc = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "UTC" });
   const at = (s) => `${utc.format(new Date(s * 1000))} UTC`;
@@ -272,7 +279,6 @@
   const tradeKey = (r) => `${r.l.wallet.address.toLowerCase()}/${r.l.stock}`;
   const microText = (m) => { const neg = m < 0n; const a = neg ? -m : m; const f = String(a % 1000000n).padStart(6, "0").replace(/0+$/, ""); return `${neg ? "-" : ""}${a / 1000000n}${f ? "." + f : ""}`; };
   const toMicro = (x, up) => BigInt(up ? Math.ceil(x * 100 - 1e-6) : Math.floor(x * 100 + 1e-6)) * 10000n; // cents, rounded the safe way
-  const usdMicro = (m) => usd(Number((m + 9999n) / 10000n) / 100); // up to the cent, exact in BigInt
   const debtMicro = (r) => (r.l.debt_micro != null ? BigInt(r.l.debt_micro) : BigInt(Math.round(Number(r.l.debt) * 1e6)));
   function exactPrices() {
     return Object.fromEntries(live.rows.map((x) => [x.stock, live.exact && live.exact[x.stock]
@@ -404,7 +410,7 @@
     const dm = debtMicro(r);
     const debt = Number(dm) / 1e6;
     const c0 = L.check({ ...r.loan, debt }, p, live.frozen, Number(r.l.available));
-    const owes = `Owes ${usdMicro(dm)}`;
+    const owes = `Owes ${microText(dm)} USDC`; // exact, so the figure shown is the figure accepted
     const now = `Now ${h2(c0.health)}`;
     if (dm <= 0n) { chips(); out(h2(c0.health), "No debt", "This loan owes nothing, so there is nothing to repay.", "", owes); setGo("Nothing to repay", "none"); return; }
     {
@@ -440,7 +446,7 @@
     dd("On the Base pool price", h2(hPool));
     if (live.frozen) dd("While frozen, the pool counts", `${L.BAND_PTS}% lower`);
     dd(`If Monday opens ${-MONDAY}% under today's lending price`, mon.health < store.floor ? `${h2(mon.health)}, under your floor` : h2(mon.health), mon.health < store.floor);
-    dd("Debt after", usdMicro(afterM));
+    dd("Debt after", `${microText(afterM)} USDC`);
     if (r.l.debt_at) dd("Debt as Morpho last recorded it", at(r.l.debt_at));
     const feed = live.rows.find((x) => x.stock === r.l.stock);
     if (feed && feed.lending_at) dd(`${r.l.stock} lending price from`, at(feed.lending_at));

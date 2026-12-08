@@ -601,7 +601,8 @@ class PlatformPageTest(unittest.TestCase):
                 page, errors = self.open(width)
                 self.add(page, W3D)
                 page.wait_for_selector("#trade[data-state=ready]")
-                self.assertEqual(page.inner_text("#tr-owes"), "Owes $301.39")
+                # Codex round 7: the owed figure is the exact recorded debt, the same one the box accepts.
+                self.assertEqual(page.inner_text("#tr-owes"), f"Owes {format(debt.normalize(), 'f')} USDC")
                 self.assertEqual(page.inner_text("#tr-go"), "Enter an amount")
                 self.assertTrue(page.is_disabled("#tr-go"))
                 page.fill("#tr-amount", "100")
@@ -609,7 +610,7 @@ class PlatformPageTest(unittest.TestCase):
                 self.assertEqual(details[0], f"{h_lend:.2f}")
                 self.assertEqual(details[1], f"{h_pool:.2f}")
                 self.assertEqual(details[2], f"{h_mon:.2f}")
-                self.assertEqual(details[3], "$201.39")
+                self.assertEqual(details[3], f"{format((debt - 100).normalize(), 'f')} USDC")
                 self.assertEqual(page.inner_text("#tr-health"), f"{min(h_lend, h_pool):.2f}")
                 self.assertEqual(page.inner_text("#tr-go"), "Open the NVDAc market on Morpho")
                 market = node("console.log(JSON.stringify(require('./loan.js').MARKETS.NVDAc))")
@@ -652,7 +653,7 @@ class PlatformPageTest(unittest.TestCase):
             self.assertEqual(page.inner_text("#tr-go"), "Enter an amount", bad)
             self.assertEqual(page.inner_text("#tr-health"), "-", bad)
         page.fill("#tr-amount", "$100")
-        self.assertEqual(page.eval_on_selector_all("#tr-details dd", "els => els[3].textContent"), "$201.39")
+        self.assertRegex(page.eval_on_selector_all("#tr-details dd", "els => els[3].textContent"), r"^201\.\d{1,6} USDC$")
         self.assertEqual(errors, [])
 
     def test_trade_box_opens_on_the_loan_closest_to_its_floor(self):
@@ -753,7 +754,7 @@ class PlatformPageTest(unittest.TestCase):
         self.assertEqual(page.inner_text("#tr-verdict"), "No debt left at this read")
         self.assertIn("That clears the debt as Morpho last recorded it", page.inner_text("#tr-week"))
         self.assertIn("Interest may have added since; repay-all on Morpho pays the exact amount.", page.inner_text("#tr-week"))
-        self.assertEqual(page.eval_on_selector_all("#tr-details dd", "els => els[3].textContent"), "$0.00")
+        self.assertEqual(page.eval_on_selector_all("#tr-details dd", "els => els[3].textContent"), "0 USDC")
         # Codex round 6: a micro-USDC over the debt is refused, never rewritten into a payoff.
         page.fill("#tr-amount", str(exact + Decimal("0.000001")))
         self.assertEqual(page.input_value("#tr-amount"), str(exact + Decimal("0.000001")))
@@ -863,6 +864,17 @@ class PlatformPageTest(unittest.TestCase):
         self.assertEqual(page.input_value("#tr-amount"), "50")
         self.assertEqual(page.inner_text("#tr-go"), "Could not read this loan")
         self.assertIn("(not read)", page.inner_text("#tr-loan"))
+
+    def test_health_never_rounds_up_across_a_line(self):
+        # Codex round 7: 125000 / 125000.000001 must not print 1.00 beside "under 1.00".
+        src = (ROOT / "platform.js").read_text()
+        start = src.index("  const h2 = (h) => {")
+        body = src[start:src.index("  };", start) + 4]
+        cases = [125000 / 125000.000001, 1.13, 0.99999999999999, 1.2999999999, 1.3, 2.0, 1 / 3]
+        out = node(body + "console.log(JSON.stringify(%s.map(h2)))" % json.dumps(cases))
+        self.assertEqual(out, ["0.99", "1.13", "0.99", "1.29", "1.30", "2.00", "0.33"])
+        for h, shown in zip(cases, out):
+            self.assertLessEqual(Decimal(shown), Decimal(repr(h)))
 
 
 if __name__ == "__main__":
