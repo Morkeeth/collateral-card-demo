@@ -13,64 +13,98 @@
   <header class="bar">
     <a class="mark" href="#/" aria-label="Stock Desk, overview">Stock Desk<span class="mark-sub">on Base</span></a>
     <nav class="nav" aria-label="Platform">
-      <a href="#/" data-route="overview">Overview</a>
+      <a href="#/" data-route="overview">Desk</a>
       <a href="#/weekend" data-route="weekend">Weekend</a>
       <a href="#/agents" data-route="agents">Agents</a>
       <a href="#/room" data-route="room">Room</a>
     </nav>
     <div class="who case" id="who">
-      <button class="link" id="sign-in" type="button">Connect your wallet</button>
+      <button class="pill-btn" id="sign-in" type="button">Connect wallet</button>
     </div>
   </header>
 
   <main id="main">
-    <!-- OVERVIEW -->
+    <!-- OVERVIEW: the desk first, the trade box at the centre, the rest one level down -->
     <section class="view" id="view-overview" data-testid="overview" data-state="empty" aria-labelledby="ov-head">
-      <div class="hero">
-        <h1 id="ov-head" class="display">Your loan has a weekend.</h1>
-        <p class="lede" id="ov-lede">For people who borrow against stock tokens on Base, and the agents that borrow for them. From Friday close to Sunday night your lender&rsquo;s price stands still. Base keeps trading. See what that does to your loans against NVDAc, TSLAc and AAPLc.</p>
-        <form class="add" id="add-wallet" autocomplete="off">
-          <label class="label" for="wallet-input">Add a wallet</label>
-          <div class="add-row">
-            <input id="wallet-input" name="address" placeholder="0x… a Base wallet address" spellcheck="false" inputmode="text">
-            <button class="arrow" type="submit" aria-label="Add wallet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg></button>
+      <div class="desk">
+        <div class="desk-side">
+          <p class="label">Your desk</p>
+          <h1 id="ov-head" class="display">Your loan has a weekend.</h1>
+          <p class="lede" id="ov-lede">For people who borrow against stock tokens on Base, and their agents. All weekend your lender&rsquo;s price stands still while Base keeps trading. See what that does to your loans against NVDAc, TSLAc and AAPLc.</p>
+          <dl class="stats" id="stats" hidden>
+            <div><dt class="label">Wallets</dt><dd class="num" id="st-wallets"></dd></div>
+            <div><dt class="label">Borrowed</dt><dd class="num" id="st-debt"></dd></div>
+            <div><dt class="label">Closest health</dt><dd class="num" id="st-health"></dd></div>
+            <div><dt class="label">Lending price</dt><dd id="st-weekend"></dd></div>
+          </dl>
+          <div class="loans" id="loans" hidden>
+            <div class="loans-head">
+              <p class="label">Loans against NVDAc, TSLAc and AAPLc, closest to your floor first</p>
+              <label class="floor label">Your floor <input id="floor" value="1.30" inputmode="decimal" aria-label="Your safety floor"></label>
+            </div>
+            <ul class="loan-list" id="loan-list"></ul>
           </div>
-          <p class="note" id="add-note" role="status"></p>
-        </form>
+          <form class="add" id="add-wallet" autocomplete="off">
+            <label class="label" for="wallet-input">Add a wallet</label>
+            <div class="add-row">
+              <input id="wallet-input" name="address" placeholder="0x… a Base wallet address" spellcheck="false" inputmode="text">
+              <button class="arrow" type="submit" aria-label="Add wallet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg></button>
+            </div>
+            <p class="note" id="add-note" role="status"></p>
+            <p class="sample" id="sample-row">No loan of your own? <button class="link" id="sample" type="button">Try a sample borrower</button> <span class="label case">a public Morpho NVDAc loan, read live</span></p>
+          </form>
+        </div>
+
+        <!-- THE TRADE BOX: one loan, one move, what it does to health. Read only. -->
+        <section class="trade" id="trade" data-testid="trade" data-mode="repay" data-state="empty" aria-label="Plan a repay or a borrow">
+          <div class="tabs" role="tablist" aria-label="Move">
+            <button type="button" role="tab" id="tab-repay" data-mode="repay" aria-selected="true">Repay</button>
+            <button type="button" role="tab" id="tab-borrow" data-mode="borrow" aria-selected="false">Borrow</button>
+            <span class="tabs-note label case" id="tr-weekend"></span>
+          </div>
+          <div class="panel">
+            <div class="panel-top"><span class="label case" id="tr-in-label">You repay</span><span class="label case" id="tr-owes"></span></div>
+            <div class="panel-row">
+              <input class="amount num" id="tr-amount" inputmode="decimal" placeholder="0" aria-label="Amount in USDC" autocomplete="off">
+              <span class="pill"><select id="tr-loan" aria-label="Loan"></select></span>
+            </div>
+            <div class="panel-foot"><span class="label case">USDC</span><span class="chips" id="tr-chips"></span></div>
+          </div>
+          <button class="flip" id="tr-flip" type="button" aria-label="Switch between repay and borrow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v15M6 13l6 6 6-6"/></svg></button>
+          <div class="panel panel-out">
+            <div class="panel-top"><span class="label case">Health after</span><span class="label case" id="tr-now"></span></div>
+            <div class="panel-row"><span class="amount num" id="tr-health">-</span><span class="label case" id="tr-verdict"></span></div>
+            <span class="code mini" id="tr-code" role="img" aria-label=""></span>
+            <p class="panel-foot body" id="tr-week"></p>
+          </div>
+          <dl class="tr-details" id="tr-details"></dl>
+          <button class="go-btn" id="tr-go" type="button">Connect your wallet</button>
+          <p class="note tr-note" id="tr-note">Read only. Stock Desk sends nothing. You sign on Morpho with your own wallet.</p>
+        </section>
       </div>
 
-      <ol class="steps" id="steps" aria-label="How it works">
-        <li><span class="n">01</span><span class="sep">::</span>Add a wallet</li>
-        <li><span class="n">02</span><span class="sep">::</span>See its weekend</li>
-        <li><span class="n">03</span><span class="sep">::</span>Set agent rails</li>
-        <li><span class="n">04</span><span class="sep">::</span>See safe room</li>
-      </ol>
-
-      <div class="loans" id="loans" hidden>
-        <div class="loans-head">
-          <p class="label">Loans against NVDAc, TSLAc and AAPLc, closest to your floor first</p>
-          <label class="floor label">Your floor <input id="floor" value="1.30" inputmode="decimal" aria-label="Your safety floor"></label>
-        </div>
-        <ul class="loan-list" id="loan-list"></ul>
+      <div class="below">
         <div class="unread-box" id="unread" hidden>
           <p class="label">Not read yet</p>
           <ul class="loan-list" id="unread-list" data-testid="unread"></ul>
           <p class="note">This page prices NVDAc, TSLAc and AAPLc. It finds loans in the other listed Morpho stock markets on Base (GOOGLc, SPCXc, METAc, AMZNc, MSFTc) but cannot show their health or weekend yet.</p>
         </div>
-        <ul class="wallet-list" id="wallet-list" aria-label="Your wallets"></ul>
+        <div class="wallets-box" id="wallets-box" hidden>
+          <p class="label">Your wallets</p>
+          <ul class="wallet-list" id="wallet-list" aria-label="Your wallets"></ul>
+        </div>
+        <figure class="market" id="market" data-state="loading">
+          <figcaption class="label" id="market-cap">Last weekend on Base</figcaption>
+          <div class="market-rows" id="market-rows"></div>
+          <p class="note" id="market-note"></p>
+          <ul class="legend label" aria-label="Legend">
+            <li><i class="k k-market"></i>One bar per hour: the Base pool against the frozen lending price</li>
+            <li><i class="k k-ok"></i>Your loan above your floor</li>
+            <li><i class="k k-under"></i>Under your floor</li>
+            <li><i class="k k-liq"></i>Under 1.00 on the lower price</li>
+          </ul>
+        </figure>
       </div>
-
-      <figure class="market" id="market" data-state="loading">
-        <figcaption class="label" id="market-cap">Last weekend on Base</figcaption>
-        <div class="market-rows" id="market-rows"></div>
-        <p class="note" id="market-note"></p>
-        <ul class="legend label" aria-label="Legend">
-          <li><i class="k k-market"></i>One bar per hour: the Base pool against the frozen lending price</li>
-          <li><i class="k k-ok"></i>Your loan above your floor</li>
-          <li><i class="k k-under"></i>Under your floor</li>
-          <li><i class="k k-liq"></i>Under 1.00 on the lower price</li>
-        </ul>
-      </figure>
     </section>
 
     <!-- WEEKEND, one loan -->

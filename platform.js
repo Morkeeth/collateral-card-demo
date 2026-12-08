@@ -71,6 +71,9 @@
     return otherReads.get(k);
   }
   const READ = "NVDAc, TSLAc and AAPLc";
+  // A public Morpho borrower on Base (NVDAc), from Morpho's borrower list, not ours: the sample
+  // for a visitor with no loan of their own. Read live like any other wallet.
+  const SAMPLE = "0x3D5948d287cccd0cd922EA3576695badD7363ACC";
   const listStocks = (xs) => { const u = [...new Set(xs)]; return u.length < 2 ? u.join("") : `${u.slice(0, -1).join(", ")} and ${u[u.length - 1]}`; };
   const sumDebt = (xs) => xs.reduce((s, x) => s + Number(x.debt), 0);
   const loanWord = (n) => `${n} ${n === 1 ? "loan" : "loans"}`;
@@ -167,18 +170,21 @@
   async function renderOverview() {
     const sec = $("view-overview");
     const has = store.wallets.length > 0;
-    $("steps").hidden = has;
     $("loans").hidden = !has;
+    $("stats").hidden = true;
+    $("wallets-box").hidden = !has;
     $("floor").value = store.floor.toFixed(2);
     renderWallets();
     renderMarket();
-    if (!has) { sec.dataset.state = "empty"; $("ov-head").textContent = "Your loan has a weekend."; return; }
+    $("sample-row").hidden = store.wallets.some((w) => w.address.toLowerCase() === SAMPLE.toLowerCase());
+    if (!has) { sec.dataset.state = "empty"; $("ov-head").textContent = "Your loan has a weekend."; renderTrade([]); return; }
     sec.dataset.state = "loading";
     $("ov-lede").textContent = "Reading your wallets on Base…";
     let data;
     try { [data] = await Promise.all([allLoans(), getLive()]); } catch (e) {
       sec.dataset.state = "failed";
       $("ov-lede").textContent = "Could not read Base prices right now, so the loans cannot be priced. Try again in a minute.";
+      renderTrade([], "Could not read Base right now.");
       return;
     }
     const rows = data.loans.map((l) => ({ l, ...loanCheck(l) }))
@@ -196,15 +202,158 @@
     } else {
       const worst = rows[0];
       $("ov-head").textContent = `${loanWord(rows.length)} read, ${usd(debt)} borrowed.`;
-      $("ov-lede").textContent = `Across ${wallets} ${wallets === 1 ? "wallet" : "wallets"}. Closest to your ${store.floor.toFixed(2)} floor: ${worst.l.stock} in ${walletName(worst.l.wallet)}, health ${h2(worst.c.health_lender)} on the lender's price, ${h2(worst.c.health_cautious)} on the Base price. ` +
-        (live.frozen ? "The lending price is frozen now, so each loan uses the lower of it and the Base price." : "Lending prices are moving now. Each loan uses the lower of the lending and Base price.") + notRead;
+      $("ov-lede").textContent = `Closest to your ${store.floor.toFixed(2)} floor: ${worst.l.stock} in ${walletName(worst.l.wallet)}, health ${h2(worst.c.health_lender)} on the lender's price, ${h2(worst.c.health_cautious)} on the Base price. Each loan uses the lower of the two.` + notRead;
       sec.dataset.state = "ready";
     }
     if (data.failed.length) $("ov-lede").textContent += ` Could not read ${data.failed.map(walletName).join(", ")}.`;
     if (data.unchecked.length) $("ov-lede").textContent += ` Could not check ${data.unchecked.map(walletName).join(", ")} for loans against other stocks.`;
     for (const r of rows) list.append(loanRow(r));
+    drawStats(rows, debt);
     drawUnread(others);
+    renderTrade(rows);
     $("foot-src").textContent = `Prices from Base block ${live.block.number} (${at(live.block.time)}) through ${new URL(live.rpc).host}.`;
+  }
+
+  // The desk's four numbers: wallets, borrowed, closest health, and what the lending price is doing.
+  function drawStats(rows, debt) {
+    $("stats").hidden = false;
+    $("st-wallets").textContent = String(store.wallets.length);
+    $("st-debt").textContent = usd(debt);
+    $("st-health").textContent = rows.length ? `${h2(rows[0].c.health)} ${rows[0].l.stock}` : "none read";
+    // live.frozen: no lending update for over an hour (live.js). Said as that, no more.
+    $("st-weekend").textContent = live.frozen ? `Frozen, ${Math.floor(live.lending_age_s / 3600)} h since its last update` : "Moving";
+  }
+
+  // ---------- the trade box ----------
+  // One loan, one move (repay or borrow), and what it does to the loan's health: on the lower of
+  // the lending and Base price (L.check), through a 10% lower Monday open (L.replay), and hour by
+  // hour at last weekend's prices (W.grade). Read only: the button opens the loan's Morpho market,
+  // where the owner signs with their own wallet. This page sends nothing.
+  const MONDAY = -10;
+  const MORPHO_APP = "https://app.morpho.org/base/market/";
+  let trade = { mode: "repay", key: null, picked: false, rows: [] };
+  const tradeKey = (r) => `${r.l.wallet.address.toLowerCase()}/${r.l.stock}`;
+  const cents = (x) => Math.ceil(x * 100 - 1e-6) / 100;
+
+  function renderTrade(rows, failed) {
+    trade.rows = rows;
+    const box = $("trade");
+    const sel = $("tr-loan");
+    sel.replaceChildren();
+    for (const r of rows) {
+      const o = make("option", "", `${r.l.stock} · ${r.l.wallet.label || "…" + r.l.wallet.address.slice(-4)}`);
+      o.title = `${r.l.stock} in ${r.l.wallet.address}`;
+      o.value = tradeKey(r); sel.append(o);
+    }
+    if (!rows.length) sel.append(make("option", "", failed ? "Not read" : "No loan yet"));
+    // The box opens on the loan closest to its floor, and keeps a loan the visitor picked.
+    if (!trade.picked || !rows.some((r) => tradeKey(r) === trade.key)) { trade.key = rows.length ? tradeKey(rows[0]) : null; trade.picked = false; }
+    if (trade.key) sel.value = trade.key;
+    sel.disabled = !rows.length;
+    $("tr-amount").disabled = !rows.length;
+    box.dataset.state = rows.length ? "ready" : failed ? "failed" : "empty";
+    updateTrade(failed);
+  }
+
+  function tradeAmount() {
+    const raw = $("tr-amount").value.replace(/[$,\s]/g, "");
+    if (raw === "") return 0;
+    const v = Number(raw);
+    return Number.isFinite(v) && v >= 0 ? v : NaN;
+  }
+
+  function setGo(label, action, href) {
+    const go = $("tr-go");
+    go.textContent = label;
+    go.dataset.action = action;
+    go.disabled = action === "none";
+    if (href) go.dataset.href = href; else delete go.dataset.href;
+  }
+
+  function updateTrade(failed) {
+    const box = $("trade");
+    const repay = trade.mode === "repay";
+    box.dataset.mode = trade.mode;
+    for (const b of document.querySelectorAll("#trade [role=tab]")) b.setAttribute("aria-selected", String(b.dataset.mode === trade.mode));
+    $("tr-in-label").textContent = repay ? "You repay" : "You borrow";
+    $("tr-weekend").textContent = "Read only";
+    const r = trade.rows.find((x) => tradeKey(x) === trade.key);
+    const chips = $("tr-chips");
+    chips.replaceChildren();
+    const details = $("tr-details");
+    details.replaceChildren();
+    delete box.dataset.verdict;
+    const out = (h, v, why, now, owes) => {
+      if (h === "-") { $("tr-code").replaceChildren(); delete $("tr-code").dataset.bars; }
+      $("tr-health").textContent = h; $("tr-verdict").textContent = v; $("tr-week").textContent = why;
+      $("tr-now").textContent = now || ""; $("tr-owes").textContent = owes || "";
+    };
+    if (!r) {
+      out("-", "", failed || (store.wallets.length ? `No loan against ${READ.replace(" and ", " or ")} in your wallets yet.` : "Connect a wallet, paste an address, or try the sample borrower. Your loan and its weekend show here."));
+      if (failed) setGo("Could not read Base", "none");
+      else if (store.wallets.length) setGo("No loan to plan", "none");
+      else setGo("Connect your wallet", "connect");
+      return;
+    }
+    const debt = r.loan.debt;
+    const room = r.c.safe_to_borrow_usd;
+    const chip = (label, v) => {
+      const b = make("button", "chip", label); b.type = "button";
+      b.addEventListener("click", () => { $("tr-amount").value = v.toFixed(2); updateTrade(); });
+      chips.append(b);
+    };
+    if (repay) {
+      const toFloor = cents(debt - (r.c.cautious_usd * r.loan.cf) / store.floor);
+      if (toFloor > 0 && toFloor < debt) chip("To your floor", toFloor);
+      chip("Half", Math.floor(debt * 50) / 100);
+      chip("All", debt);
+    } else if (room > 0) chip("Safe room", room);
+    const amt = tradeAmount();
+    const owes = `Owes ${usd(debt)}`;
+    const now = `Now ${h2(r.c.health)}`;
+    if (!Number.isFinite(amt)) { out("-", "", "That is not an amount. Type a number of USDC.", now, owes); setGo("Enter an amount", "none"); return; }
+    if (repay && amt > debt + 1e-9) { out("-", "", `This loan owes ${usd(debt)}. Repay that much or less.`, now, owes); setGo("More than this loan owes", "none"); return; }
+    const after = Math.max(0, repay ? debt - amt : debt + amt);
+    const loan = { ...r.loan, debt: after };
+    const c2 = L.check(loan, pricesNow(), live.frozen, null);
+    const units = { NVDAc: 0, TSLAc: 0, AAPLc: 0 }; units[r.l.stock] = Number(r.l.units);
+    const [mon] = L.replay({ ...loan, units }, pricesNow(), [{ weekend: "", moves: { NVDAc: MONDAY, TSLAc: MONDAY, AAPLc: MONDAY } }]);
+    const word = { OK: "Above your floor", UNDER_FLOOR: "Under your floor", AT_RISK: "Under 1.00 on the Base price", LIQUIDATABLE: "Under 1.00, can be liquidated", NO_DEBT: "No debt left" }[c2.verdict];
+    out(h2(c2.health), word, "", now, owes);
+    $("trade").dataset.verdict = c2.verdict.toLowerCase();
+    const dd = (k, v) => details.append(make("dt", "label case", k), make("dd", "num", v));
+    dd("On the lender's price", h2(c2.health_lender));
+    dd("On the Base price", h2(c2.health_cautious));
+    dd(`After a ${-MONDAY}% lower Monday open`, h2(mon.health));
+    dd("Debt after", usd(after));
+    // The barcode: last weekend's hours, graded on this loan at its new size.
+    const code = $("tr-code");
+    const key = trade.key, mode = trade.mode, a0 = amt;
+    readWeekend(r.l.stock).then((wk) => {
+      if (trade.key !== key || trade.mode !== mode || tradeAmount() !== a0) return;
+      const g = W.grade(wk.bars, { units: Number(r.l.units), debt: after, cf: r.loan.cf, floor: store.floor }, wk.frozen.price);
+      const s = W.summary(g, wk.frozen, wk.reopen);
+      drawCode(code, g, `${r.l.stock} last weekend at this size, hour by hour, against your floor`);
+      const when = wk.live ? "So far this weekend" : "At last weekend's prices";
+      $("tr-week").textContent = after <= 0 ? "No debt left, so no weekend risk on this loan." : s.under_floor_hours === 0
+        ? `${when}, at this size, it holds your ${store.floor.toFixed(2)} floor every hour.`
+        : `${when}, at this size, it is under your ${store.floor.toFixed(2)} floor for ${s.under_floor_hours} of ${g.length} hours.`;
+    }, () => { code.replaceChildren(); $("tr-week").textContent = "Could not read last weekend from Base right now."; });
+    if (amt === 0) { setGo("Enter an amount", "none"); return; }
+    if (!repay && amt > room + 1e-9) { setGo(room > 0 ? `Over the ${usd(room)} safe room` : "No safe room at your floor", "none"); return; }
+    setGo(`${repay ? "Repay" : "Borrow"} on Morpho`, "morpho", MORPHO_APP + L.MARKETS[r.l.stock]);
+  }
+
+  function startTrade() {
+    for (const b of document.querySelectorAll("#trade [role=tab]")) b.addEventListener("click", () => { trade.mode = b.dataset.mode; updateTrade(); });
+    $("tr-flip").addEventListener("click", () => { trade.mode = trade.mode === "repay" ? "borrow" : "repay"; updateTrade(); });
+    $("tr-amount").addEventListener("input", () => updateTrade());
+    $("tr-loan").addEventListener("change", (e) => { trade.key = e.target.value; trade.picked = true; $("tr-amount").value = ""; updateTrade(); });
+    $("tr-go").addEventListener("click", () => {
+      const go = $("tr-go");
+      if (go.dataset.action === "connect") signIn();
+      if (go.dataset.action === "morpho") root.open(go.dataset.href, "_blank", "noopener");
+    });
   }
 
   // Loans this page finds but does not price: no health, no weekend, no link. Said plainly.
@@ -259,7 +408,7 @@
       const name = make("input", "wallet-name");
       name.value = w.label || ""; name.placeholder = "Name this wallet"; name.setAttribute("aria-label", `Name for ${w.address}`); name.maxLength = 32;
       name.addEventListener("change", () => { w.label = name.value.trim(); save(); route(); });
-      const tag = make("span", "label tag", w.signed ? "Connected" : "Watching");
+      const tag = make("span", "label tag", w.signed ? "Connected" : w.sample ? "Sample" : "Watching");
       const addr = make("span", "label addr", w.address);
       const rm = make("button", "link", "Remove"); rm.type = "button";
       rm.addEventListener("click", () => { store.wallets = store.wallets.filter((x) => x !== w); save(); route(); });
@@ -560,7 +709,7 @@
       });
       who.append(out);
     } else {
-      const b = make("button", "link", "Connect your wallet"); b.type = "button"; b.id = "sign-in";
+      const b = make("button", "pill-btn", "Connect wallet"); b.type = "button"; b.id = "sign-in";
       b.addEventListener("click", signIn); who.append(b);
     }
   }
@@ -602,6 +751,11 @@
       if (!(v >= 1)) { $("floor").value = store.floor.toFixed(2); return; }
       store.floor = v; save(); route();
     });
+    $("sample").addEventListener("click", () => {
+      if (!store.wallets.some((w) => w.address.toLowerCase() === SAMPLE.toLowerCase())) store.wallets.push({ address: SAMPLE, label: "Sample borrower", signed: false, sample: true });
+      save(); location.hash = "#/"; route();
+    });
+    startTrade();
     renderWho();
     addEventListener("hashchange", route);
     let weekendsAt = Date.now();
