@@ -619,7 +619,7 @@ class PlatformPageTest(unittest.TestCase):
                 page.click("#tr-go")
                 self.assertEqual(page.evaluate("window.__opened"), [[url, "_blank", "noopener"]])
                 page.wait_for_function("Number(document.getElementById('tr-code').dataset.bars) === 50")
-                self.assertIn("holds the 1.30 floor in all 50 hours read", page.inner_text("#tr-week"))
+                self.assertIn("Modeled on last weekend's prices, at this size, it holds the 1.30 floor in all 50 hours read", page.inner_text("#tr-week"))
                 page.fill("#tr-amount", "")
                 chips = page.locator("#tr-chips .chip")
                 self.assertEqual(chips.first.inner_text(), "To your floor" if to_floor > 0 else "Half")
@@ -634,25 +634,18 @@ class PlatformPageTest(unittest.TestCase):
                 self.no_sideways(page)
                 self.assertEqual(errors, [])
 
-    def test_trade_box_borrow_stops_at_the_safe_room(self):
+    def test_trade_box_is_one_repay_action_and_refuses_bad_amounts(self):
+        # Codex round 5: borrow is not planned in the box (the page cannot mirror Morpho's own
+        # oracle rounding at the liquidation line). One action: repay, labelled an estimate.
         page, errors = self.open()
         self.add(page, W3D)
         page.wait_for_selector("#trade[data-state=ready]")
-        page.click("#tab-borrow")
-        self.assertEqual(page.inner_text("#tr-in-label"), "You borrow")
-        page.click("#tr-chips .chip")
-        loan, price = self.w3d_loan()
-        units, debt = Decimal(str(loan["units"])), Decimal(loan["debt"])
-        room = (units * min(price["NVDAc"]) * Decimal("0.625") / Decimal("1.30") - debt).quantize(Decimal("0.01"), rounding=ROUND_FLOOR)
-        self.assertEqual(Decimal(page.input_value("#tr-amount")), room)
-        self.assertEqual(page.inner_text("#tr-go"), "Open the NVDAc market on Morpho")
-        self.assertEqual(page.eval_on_selector_all("#tr-details dd", "els => els[3].textContent"), "$" + str((debt + room).quantize(Decimal("0.01"), rounding=ROUND_CEILING)))
-        page.fill("#tr-amount", "50")
-        self.assertEqual(page.inner_text("#tr-go"), f"Over the ${room} room at today's prices")
-        self.assertTrue(page.is_disabled("#tr-go"))
-        page.click("#tr-flip")
-        self.assertEqual(page.get_attribute("#trade", "data-mode"), "repay")
-        self.assertEqual(page.input_value("#tr-amount"), "", "a switch of mode never carries an amount over")
+        self.assertEqual(page.locator("#trade [role=tab]").count(), 0)
+        self.assertEqual(page.inner_text("#tr-title"), "Repay")
+        self.assertEqual(page.locator("#tr-chips .chip >> text=Room").count(), 0)
+        page.fill("#tr-amount", "10")
+        self.assertTrue(page.is_visible("#tr-est"))
+        self.assertIn("estimate from the debt morpho last recorded", page.inner_text("#tr-est").lower())
         # Amounts are digits and a point only; a comma or a hex number is refused, never guessed.
         for bad in ("1,5", "0x10", "1.2.3", "-5", "abc", "1e9", "9" * 13, "1$2", "1 00", "$$1"):
             page.fill("#tr-amount", bad)
@@ -758,8 +751,8 @@ class PlatformPageTest(unittest.TestCase):
         self.assertEqual(Decimal(page.input_value("#tr-amount")), exact)
         # Codex round 3: the read is a snapshot; interest keeps adding, so the box never promises zero.
         self.assertEqual(page.inner_text("#tr-verdict"), "No debt left at this read")
-        self.assertIn("Interest has added to it since", page.inner_text("#tr-week"))
-        self.assertIn("repay-all on Morpho", page.inner_text("#tr-week"))
+        self.assertIn("That clears the debt as Morpho last recorded it", page.inner_text("#tr-week"))
+        self.assertIn("Interest may have added since; repay-all on Morpho pays the exact amount.", page.inner_text("#tr-week"))
         self.assertEqual(page.eval_on_selector_all("#tr-details dd", "els => els[3].textContent"), "$0.00")
         # The cent figure the box shows ("Owes $301.39") means the whole debt.
         shown = exact.quantize(Decimal("0.01"), rounding=ROUND_CEILING)
@@ -778,7 +771,7 @@ class PlatformPageTest(unittest.TestCase):
         keys = page.eval_on_selector_all("#tr-details dt", "els => els.map(e => e.textContent)")
         vals = page.eval_on_selector_all("#tr-details dd", "els => els.map(e => e.textContent)")
         self.assertEqual(dict(zip(keys, vals))["While frozen, the pool counts"], "0.71% lower")
-        page.wait_for_function("document.getElementById('tr-week').textContent.startsWith('This weekend up to')")
+        page.wait_for_function("document.getElementById('tr-week').textContent.startsWith('Modeled on this weekend')")
         self.assertEqual(errors, [])
 
     def test_switching_loan_clears_the_amount(self):

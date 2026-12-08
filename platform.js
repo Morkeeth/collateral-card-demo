@@ -222,7 +222,9 @@
     const notRead = others.length ? ` ${loanWord(others.length)} against ${listStocks(others.map((o) => o.stock))}, ${usd(sumDebt(others))} borrowed, ${others.length === 1 ? "is" : "are"} not read yet: listed below.` : "";
     if (!rows.length) {
       $("ov-head").textContent = others.length || data.unchecked.length || data.failed.length ? "No loan this page reads yet." : "No stock loans yet.";
-      $("ov-lede").textContent = `${store.wallets.length === 1 ? "This wallet has" : "These wallets have"} no Morpho loan against NVDAc, TSLAc or AAPLc on Base.` + notRead + held(data.reads);
+      // "No loan" only for wallets actually read (Codex, pre-existing).
+      const readOk = store.wallets.length - data.failed.length;
+      $("ov-lede").textContent = (readOk === 0 ? "" : `${readOk === 1 ? "The wallet read has" : "The wallets read have"} no Morpho loan against NVDAc, TSLAc or AAPLc on Base.`) + notRead + held(data.reads);
       sec.dataset.state = "none";
     } else {
       const worst = rows[0];
@@ -340,16 +342,11 @@
   function updateTrade() {
     const seq = ++trade.seq;
     const box = $("trade");
-    const repay = trade.mode === "repay";
-    box.dataset.mode = trade.mode;
+    // One action: repay. Borrow is not planned here: this page reads the Chainlink feed, not
+    // Morpho's own oracle, so it cannot mirror Morpho's rounding at the liquidation line. Borrow
+    // room stays on the loan rows and in Room, as advice.
     delete box.dataset.verdict;
-    for (const b of document.querySelectorAll("#trade [role=tab]")) {
-      const on = b.dataset.mode === trade.mode;
-      b.setAttribute("aria-selected", String(on)); b.tabIndex = on ? 0 : -1;
-      if (on) $("tr-panel").setAttribute("aria-labelledby", b.id);
-    }
-    $("tr-in-label").textContent = repay ? "You repay" : "You borrow";
-    $("tr-weekend").textContent = "";
+    $("tr-est").hidden = true;
     $("tr-week").classList.remove("warn");
     const code = $("tr-code");
     code.replaceChildren(); delete code.dataset.bars; code.setAttribute("aria-label", ""); code.setAttribute("aria-hidden", "true");
@@ -372,7 +369,7 @@
         cb.append(b);
       }
     };
-    if (trade.loading) { out("-", "", "Reading your wallets on Base…"); $("tr-sample").hidden = true; setGo("Reading Base…", "none"); return; }
+    if (trade.loading) { for (const c of document.querySelectorAll("#tr-chips .chip")) c.disabled = true; out("-", "", "Reading your wallets on Base…"); $("tr-sample").hidden = true; setGo("Reading Base…", "none"); return; }
     const r = trade.rows.find((x) => tradeKey(x) === trade.key);
     if (!r && trade.key && $("tr-loan").dataset.failed === "true" && trade.rows.length) {
       chips(); out("-", "", "Could not read this loan's wallet just now. Your amount is kept for the next read, or pick another loan."); setGo("Could not read this loan", "none"); return;
@@ -403,11 +400,10 @@
     const dm = debtMicro(r);
     const debt = Number(dm) / 1e6;
     const c0 = L.check({ ...r.loan, debt }, p, live.frozen, Number(r.l.available));
-    const roomM = toMicro(c0.safe_to_borrow_usd, false); // L.check floors room to the cent
     const owes = `Owes ${usdMicro(dm)}`;
     const now = `Now ${h2(c0.health)}`;
-    if (dm <= 0n && repay) { chips(); out(h2(c0.health), "No debt", "This loan owes nothing, so there is nothing to repay.", "", owes); setGo("Nothing to repay", "none"); return; }
-    if (repay) {
+    if (dm <= 0n) { chips(); out(h2(c0.health), "No debt", "This loan owes nothing, so there is nothing to repay.", "", owes); setGo("Nothing to repay", "none"); return; }
+    {
       const need = debt - (c0.cautious_usd * r.loan.cf) / store.floor; // repay that lifts the lower price to your floor
       if (need > 0) {
         let toFloor = BigInt(Math.max(1, Math.ceil(need * 100))) * 10000n; // a cent at least, rounded up
@@ -417,13 +413,14 @@
       }
       if (dm / 2n >= 10000n) want.push(["Half", dm / 2n]);
       want.push(["All", dm]);
-    } else if (roomM > 0n) want.push(["Room at today's prices", roomM]);
+    }
     chips();
+    for (const c of document.querySelectorAll("#tr-chips .chip")) c.disabled = false;
     let am = tradeAmount();
     if (am == null) { out("-", "", "Type a positive amount in USDC with digits and a point, like 100 or 25.50.", now, owes); setGo("Enter an amount", "none"); return; }
-    if (repay && am > dm && am <= ((dm + 9999n) / 10000n) * 10000n) $("tr-amount").value = microText(am = dm); // the shown cent figure means the whole debt
-    if (repay && am > dm) { out("-", "", `This loan owes ${microText(dm)} USDC. Repay that much or less.`, now, owes); setGo("More than this loan owes", "none"); return; }
-    const afterM = repay ? dm - am : dm + am;
+    if (am > dm && am <= ((dm + 9999n) / 10000n) * 10000n) $("tr-amount").value = microText(am = dm); // the shown cent figure means the whole debt
+    if (am > dm) { out("-", "", `This loan owes ${microText(dm)} USDC. Repay that much or less.`, now, owes); setGo("More than this loan owes", "none"); return; }
+    const afterM = dm - am;
     const after = Number(afterM) / 1e6;
     const loan = { ...r.loan, debt: after };
     const c2 = L.check(loan, p, live.frozen, null);
@@ -433,6 +430,7 @@
     const hPool = after > 0 ? (units * p[r.l.stock].pool * loan.cf) / after : Infinity;
     const word = { OK: "Above your floor today", UNDER_FLOOR: "Under your floor", AT_RISK: "Under 1.00 on the lower price", LIQUIDATABLE: "Under 1.00, can be liquidated", NO_DEBT: "No debt left at this read" }[c2.verdict];
     out(h2(c2.health), am === 0n ? `Now, ${word.toLowerCase()}` : word, "", am === 0n ? "" : now, owes);
+    $("tr-est").hidden = false;
     box.dataset.verdict = c2.verdict.toLowerCase();
     const dd = (k, v, low) => details.append(make("dt", "label case", k), make("dd", low ? "num warn" : "num", v));
     dd("On the lender's price", h2(c2.health_lender));
@@ -443,7 +441,7 @@
     if (r.l.debt_at) dd("Debt as Morpho last recorded it", at(r.l.debt_at));
     const feed = live.rows.find((x) => x.stock === r.l.stock);
     if (feed && feed.lending_at) dd(`${r.l.stock} lending price from`, at(feed.lending_at));
-    if (afterM <= 0n) $("tr-week").textContent = `That is the debt as Morpho last recorded it${r.l.debt_at ? ", " + at(r.l.debt_at) : ""}. Interest has added to it since, so to close the loan use repay-all on Morpho.`;
+    if (afterM <= 0n) $("tr-week").textContent = `That clears the debt as Morpho last recorded it${r.l.debt_at ? ", " + at(r.l.debt_at) : ""}. Interest may have added since; repay-all on Morpho pays the exact amount.`;
     else {
       // The barcode: last weekend's hours, graded on this loan at its new size. A newer update
       // (another amount, loan, mode or a re-read) makes this answer stale, so it is dropped.
@@ -454,7 +452,7 @@
         const s = W.summary(g, wk.frozen, wk.reopen);
         const read = g.filter((b) => b.health != null).length;
         if (!read) { $("tr-week").textContent = "No hour of last weekend could be read from Base."; return; }
-        const when = wk.live ? `This weekend up to ${at(g[g.length - 1].t)}` : "At last weekend's prices";
+        const when = wk.live ? `Modeled on this weekend's prices up to ${at(g[g.length - 1].t)}` : "Modeled on last weekend's prices";
         const low = g.filter((b) => b.health != null).reduce((m2, b) => (m2 == null || b.health < m2.health ? b : m2), null);
         drawCode(code, g, `${r.l.stock}, ${wk.live ? "this" : "last"} weekend at this loan size, ${read} of ${g.length} hours read. Lowest health ${h2(low.health)} at ${at(low.t)}; ${s.under_floor_hours} hours under the floor.`);
         code.removeAttribute("aria-hidden");
@@ -466,27 +464,11 @@
       }, () => { if (seq === trade.seq) $("tr-week").textContent = "Could not read last weekend from Base right now."; });
     }
     if (am === 0n) { setGo("Enter an amount", "none"); return; }
-    if (!repay && am > roomM) {
-      const why = c0.room_capped_by_market ? `Over the ${usd(c0.safe_to_borrow_usd)} the market can lend now` : roomM > 0n ? `Over the ${usd(c0.safe_to_borrow_usd)} room at today's prices` : "No room at your floor today";
-      setGo(why, "none"); return;
-    }
     trade.who = r.l.wallet.sample ? "This loan is the sample borrower's, not yours." : r.l.wallet.signed ? "" : "This is a watched wallet.";
     setGo(`Open the ${r.l.stock} market on Morpho`, "morpho", morphoUrl(r.l.stock));
   }
 
   function startTrade() {
-    const tabs = [...document.querySelectorAll("#trade [role=tab]")];
-    const pick = (mode) => { if (trade.mode !== mode) $("tr-amount").value = ""; trade.mode = mode; updateTrade(); };
-    for (const b of tabs) {
-      b.addEventListener("click", () => pick(b.dataset.mode));
-      b.addEventListener("keydown", (e) => { // arrow keys move between the two tabs
-        if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-        e.preventDefault();
-        const next = tabs[(tabs.indexOf(b) + 1) % tabs.length];
-        pick(next.dataset.mode); next.focus();
-      });
-    }
-    $("tr-flip").addEventListener("click", () => pick(trade.mode === "repay" ? "borrow" : "repay"));
     $("tr-amount").addEventListener("input", () => updateTrade());
     $("tr-loan").addEventListener("change", (e) => { trade.key = e.target.value; trade.picked = true; $("tr-amount").value = ""; updateTrade(); });
     $("tr-go").addEventListener("click", () => {
@@ -529,7 +511,7 @@
     li.querySelector(".h-num").textContent = h2(c.health_lender);
     li.querySelector(".h-sub").textContent = `${h2(c.health_cautious)} on the lower price`;
     li.dataset.verdict = c.verdict.toLowerCase();
-    const fall = c.verdict === "OK" ? `can fall ${(c.fall_to_floor * 100).toFixed(1)}% before your floor` : c.verdict === "LIQUIDATABLE" ? "under 1.00 now" : "under your floor now";
+    const fall = c.verdict === "NO_DEBT" ? "no debt" : c.verdict === "OK" ? `can fall ${(c.fall_to_floor * 100).toFixed(1)}% before your floor` : c.verdict === "LIQUIDATABLE" ? "under 1.00 now" : "under your floor now";
     li.querySelector(".loan-meta").textContent = `${usd(Number(r.l.debt))} borrowed · ${fall} · ${usd(c.safe_to_borrow_usd)} safe room`;
     li.querySelector(".loan-meta").title = `${r.l.units} ${r.l.stock} as collateral`;
     const mini = li.querySelector(".mini");
@@ -840,6 +822,7 @@
       save(); renderWho(); route();
     } catch (e) {
       $("add-note").textContent = "Connecting was cancelled. You can still paste an address to watch it.";
+      trade.notice = "Connecting was cancelled. Add an address below to watch it, or try the sample borrower."; updateTrade();
     }
   }
   function renderWho() {

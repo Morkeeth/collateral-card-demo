@@ -38,13 +38,12 @@
             <div><dt class="label">Newest lending update</dt><dd id="st-weekend"></dd></div>
           </dl>
           <!-- THE TRADE BOX: one loan, one move, what it does to health. Read only. -->
-        <section class="trade" id="trade" data-testid="trade" data-mode="repay" data-state="empty" aria-label="Plan a repay or a borrow">
-          <div class="tabs" role="tablist" aria-label="Move">
-            <button type="button" role="tab" id="tab-repay" data-mode="repay" aria-selected="true" aria-controls="tr-panel">Repay</button>
-            <button type="button" role="tab" id="tab-borrow" data-mode="borrow" aria-selected="false" aria-controls="tr-panel">Borrow</button>
-            <span class="tabs-note label case" id="tr-weekend"></span>
+        <section class="trade" id="trade" data-testid="trade" data-mode="repay" data-state="empty" aria-labelledby="tr-title">
+          <div class="tabs">
+            <span class="tab-one" id="tr-title">Repay</span>
+            <span class="tabs-note label case">An estimate, read only</span>
           </div>
-          <div class="panel" id="tr-panel" role="tabpanel" aria-labelledby="tab-repay">
+          <div class="panel" id="tr-panel">
             <div class="panel-top"><span class="label case" id="tr-in-label">You repay</span><span class="label case" id="tr-owes"></span></div>
             <div class="panel-row">
               <input class="amount num" id="tr-amount" inputmode="decimal" placeholder="0" aria-label="Amount in USDC" autocomplete="off">
@@ -52,14 +51,15 @@
             </div>
             <div class="panel-foot"><span class="label case">USDC</span><span class="chips" id="tr-chips"></span></div>
           </div>
-          <button class="flip" id="tr-flip" type="button" aria-label="Switch between repay and borrow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v15M6 13l6 6 6-6"/></svg></button>
+          <span class="flip" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 4v15M6 13l6 6 6-6"/></svg></span>
           <div class="panel panel-out">
-            <div class="panel-top"><span class="label case">Health after, lower price</span><span class="label case" id="tr-now"></span></div>
+            <div class="panel-top"><span class="label case">Health after, estimate</span><span class="label case" id="tr-now"></span></div>
             <div class="panel-row" aria-live="polite"><span class="amount num" id="tr-health">-</span><span class="label case" id="tr-verdict"></span></div>
             <span class="code mini" id="tr-code" role="img" aria-label=""></span>
             <p class="panel-foot body" id="tr-week" aria-live="polite"></p>
           </div>
           <dl class="tr-details" id="tr-details"></dl>
+          <p class="note tr-est" id="tr-est" hidden>An estimate from the debt Morpho last recorded and the prices at this read, on the lower of the lending and Base price (the pool counts 0.71% lower while the lending price is frozen). Morpho checks with its own oracle and rounding.</p>
           <button class="go-btn" id="tr-go" type="button">Connect your wallet</button>
           <button class="go-btn go-alt" id="tr-sample" type="button" hidden>Try a sample borrower</button>
           <p class="note tr-note" id="tr-note">Read only. Stock Desk sends nothing.</p>
