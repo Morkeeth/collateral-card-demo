@@ -207,7 +207,6 @@
     $("floor").value = store.floor.toFixed(2);
     renderWallets();
     renderMarket();
-    $("sample-row").hidden = store.wallets.some((w) => w.address.toLowerCase() === SAMPLE.toLowerCase());
     if (!has) {
       sec.dataset.state = "empty"; $("ov-head").textContent = "Your loan has a weekend."; $("ov-lede").textContent = LEDE;
       $("unread").hidden = true; $("unread-list").replaceChildren(); $("loan-list").replaceChildren();
@@ -232,7 +231,7 @@
     const debt = rows.reduce((s, r) => s + Number(r.l.debt), 0); // each debt rounded up to the cent, as shown
     const wallets = new Set(rows.map((r) => r.l.wallet.address)).size;
     const others = data.others;
-    const notRead = others.length ? ` ${loanWord(others.length)} against ${listStocks(others.map((o) => o.stock))}, ${usd(sumDebt(others))} borrowed, ${others.length === 1 ? "is" : "are"} not read yet: listed below.` : "";
+    const notRead = others.length ? ` ${loanWord(others.length)} against ${listStocks(others.map((o) => o.stock))}, ${usd(sumDebt(others))} borrowed, ${others.length === 1 ? "is" : "are"} not read yet.` : "";
     if (!rows.length) {
       $("ov-head").textContent = others.length || data.unchecked.length || data.failed.length ? "No loan this page reads yet." : "No stock loans yet.";
       // "No loan" only for wallets actually read (Codex, pre-existing).
@@ -242,7 +241,7 @@
     } else {
       const worst = rows[0];
       $("ov-head").textContent = `${loanWord(rows.length)} read, ${usd(debt)} borrowed.`;
-      $("ov-lede").textContent = `Closest to your ${store.floor.toFixed(2)} floor: ${worst.l.stock} in ${walletName(worst.l.wallet)}, health ${h2(worst.c.health_lender)} on the lender's price, ${h2(worst.c.health_cautious)} on the lower of it and the Base price${live.frozen ? " (the pool less 0.71% while frozen)" : ""}.` + notRead;
+      $("ov-lede").textContent = `Closest to your ${store.floor.toFixed(2)} floor: ${worst.l.stock} in ${walletName(worst.l.wallet)}, at ${h2(worst.c.health)}.` + notRead;
       sec.dataset.state = "ready";
     }
     if (data.failed.length) $("ov-lede").textContent += ` Could not read ${data.failed.map(walletName).join(", ")}.`;
@@ -350,7 +349,7 @@
     $("tr-note").textContent = action === "connect"
       ? "Connecting shares your wallet's address with this page. Nothing is signed and no transaction is sent. The address goes to public Base RPCs to read its loans."
       : action === "morpho" ? `Read only. Stock Desk sends nothing. Morpho opens on this loan's market with no amount and no wallet: it uses whichever wallet you connect there.${trade.who ? " " + trade.who : ""}`
-      : "Read only. Stock Desk sends nothing.";
+      : "";
   }
 
   function updateTrade() {
@@ -451,9 +450,8 @@
     if (live.frozen) dd("While frozen, the pool counts", `${L.BAND_PTS}% lower`);
     dd(`If Monday opens ${-MONDAY}% under today's lending price`, mon.health < store.floor ? `${h2(mon.health)}, under your floor` : h2(mon.health), mon.health < store.floor);
     dd("Debt after", `${microText(afterM)} USDC`);
-    if (r.l.debt_at) dd("Debt as Morpho last recorded it", at(r.l.debt_at));
     const feed = live.rows.find((x) => x.stock === r.l.stock);
-    if (feed && feed.lending_at) dd(`${r.l.stock} lending price from`, at(feed.lending_at));
+    $("tr-est").textContent = `An estimate from the debt Morpho last recorded${r.l.debt_at ? " (" + at(r.l.debt_at) + ")" : ""} and the ${r.l.stock} lending price${feed && feed.lending_at ? " (" + at(feed.lending_at) + ")" : ""}, on the lower of the lending and Base price. Morpho checks with its own oracle and rounding.`;
     if (afterM <= 0n) $("tr-week").textContent = `That clears the debt as Morpho last recorded it${r.l.debt_at ? ", " + at(r.l.debt_at) : ""}. Interest may have added since; repay-all on Morpho pays the exact amount.`;
     else {
       // The barcode: last weekend's hours, graded on this loan at its new size. A newer update
@@ -502,7 +500,7 @@
       li.dataset.stock = o.stock;
       const id = make("span", "loan-id");
       id.append(make("span", "stock", o.stock), make("span", "wallet label case", walletName(o.wallet)));
-      li.append(id, make("span", "h-num unread-h", "Not read yet"),
+      li.append(id,
         make("span", "loan-meta label", `${usd(Number(o.debt))} borrowed · ${o.units} ${o.stock} as collateral · Morpho market at ${o.lltv}% LLTV`));
       ul.append(li);
     }
@@ -521,11 +519,11 @@
     li.querySelector(".stock").textContent = r.l.stock;
     li.querySelector(".wallet").textContent = walletName(r.l.wallet);
     const c = r.c;
-    li.querySelector(".h-num").textContent = h2(c.health_lender);
-    li.querySelector(".h-sub").textContent = `${h2(c.health_cautious)} on the lower price`;
+    li.querySelector(".h-num").textContent = h2(c.health);
+    li.querySelector(".h-sub").textContent = h2(c.health_lender) === h2(c.health) ? "" : `${h2(c.health_lender)} on the lender's price`;
     li.dataset.verdict = c.verdict.toLowerCase();
     const fall = c.verdict === "NO_DEBT" ? "no debt" : c.verdict === "OK" ? `can fall ${(c.fall_to_floor * 100).toFixed(1)}% before your floor` : c.verdict === "LIQUIDATABLE" ? "under 1.00 now" : "under your floor now";
-    li.querySelector(".loan-meta").textContent = `${usd(Number(r.l.debt))} borrowed · ${fall} · ${usd(c.safe_to_borrow_usd)} safe room`;
+    li.querySelector(".loan-meta").textContent = `${usd(Number(r.l.debt))} borrowed · ${fall}`;
     li.querySelector(".loan-meta").title = `${r.l.units} ${r.l.stock} as collateral`;
     const mini = li.querySelector(".mini");
     readWeekend(r.l.stock).then((wk) => {
@@ -613,7 +611,7 @@
     } else {
       $("wk-head").textContent = wk.live ? `So far this weekend, this loan has been under your floor for ${s.under_floor_hours} of ${g.length} hours.` : `At last weekend's prices, this loan was under your floor for ${s.under_floor_hours} of ${g.length} hours.`;
     }
-    $("wk-lede").textContent = `Your lender's price for ${pick} stood at $${wk.frozen.price.toFixed(2)} for ${wk.live ? "the last " : ""}${span}. Base traded on. Each bar is the Base pool price at one hour against that frozen price: above the line when higher, below when lower. ${loan ? "Its colour is where that hour left this loan, at today's size, against your floor: on the lower of the frozen price and the Base price less a 0.71% margin. That margin is the error band of our weekend forecast, fitted on past weekends." : ""}`;
+    $("wk-lede").textContent = `The lending price for ${pick} stood at $${wk.frozen.price.toFixed(2)} for ${wk.live ? "the last " : ""}${span} while Base traded. One bar per hour: the Base price against that frozen price.${loan ? " Blue marks an hour under your floor at today's loan size, on the lower of the two prices, with the Base price less 0.71%, our forecast's error band." : ""}`;
     const facts = $("wk-facts");
     facts.replaceChildren();
     const fact = (k, v) => { facts.append(make("dt", "label", k), make("dd", "num", v)); };
@@ -686,7 +684,7 @@
     form.setAttribute("aria-label", `Rails for ${ag.name || ag.address}`);
     const rail = (label, input, hint) => {
       const row = make("label", "rail");
-      row.append(make("span", "rail-k", label), input, make("span", "label tag adv", "Advisory"));
+      row.append(make("span", "rail-k", label), input);
       if (hint) row.append(make("span", "rail-hint", hint));
       form.append(row);
     };
@@ -905,8 +903,7 @@
       $("add-note").textContent = "";
       save(); location.hash = "#/"; route();
     };
-    $("sample").addEventListener("click", sample);
-    $("tr-sample").addEventListener("click", sample);
+        $("tr-sample").addEventListener("click", sample);
     startTrade();
     renderWho();
     addEventListener("hashchange", route);

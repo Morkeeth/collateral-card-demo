@@ -329,7 +329,7 @@ class PlatformPageTest(unittest.TestCase):
                 # with no loan of their own gets a labelled sample.
                 self.assertTrue(page.is_visible("#trade"))
                 self.assertEqual(page.inner_text("#tr-go"), "Connect your wallet")
-                self.assertTrue(page.is_visible("#sample"))
+                self.assertTrue(page.is_visible("#tr-sample"))  # BASE12: one sample button, in the box
                 self.no_sideways(page)
                 self.assertEqual(errors, [])
 
@@ -353,11 +353,12 @@ class PlatformPageTest(unittest.TestCase):
                 unread = page.eval_on_selector_all("#unread-list .unread", "els => els.map(e => e.dataset.stock)")
                 self.assertEqual(sorted(unread), ["GOOGLc", "GOOGLc", "METAc", "SPCXc"])
                 self.assertEqual(page.locator("#unread-list a").count(), 0, "an unread loan has no weekend to link to")
-                self.assertEqual(page.locator("#unread-list .unread-h").all_inner_texts(), ["Not read yet"] * 4)
+                self.assertEqual(page.inner_text("#unread > .label"), "Not read yet")  # BASE12: said once, as the list head
+                self.assertEqual(page.locator("#unread-list .loan").count(), 4)
                 self.assertIn("$4,020.68 borrowed · 34.45882016 GOOGLc as collateral · Morpho market at 77% LLTV", page.inner_text("#unread-list"))
                 self.assertNotIn("every loan", page.inner_text("body").lower())
                 self.assertNotIn("every morpho", page.inner_text("body").lower())
-                self.assertFalse(page.is_visible("#sample-row"), "the sample wallet is already in this list")
+                self.assertFalse(page.is_visible("#tr-sample"), "the sample wallet is already in this list")
                 page.wait_for_function("[...document.querySelectorAll('.loan .mini')].every(e => Number(e.dataset.bars) > 0)")
                 self.no_sideways(page)
                 self.assertEqual(errors, [])
@@ -429,7 +430,8 @@ class PlatformPageTest(unittest.TestCase):
                 page.wait_for_selector(".verdict")
                 self.assertEqual(page.get_attribute(".verdict", "data-result"), "refused")
                 self.assertIn("under the 1.50 minimum", page.inner_text(".verdict"))
-                self.assertEqual(page.locator(".rail .adv").count(), 5)
+                self.assertEqual(page.locator(".rail .adv").count(), 0)  # BASE12: said once, in the heading and the note
+                self.assertIn("Advisory", page.inner_text("#ag-head")); self.assertIn("Advisory today", page.inner_text("#enf-head"))
                 page.wait_for_function("!document.querySelector('.auth').textContent.startsWith('Checking')")
                 self.assertIn("holds no Morpho authorization", page.inner_text(".auth"))
                 page.goto(self.url + "#/room")
@@ -468,7 +470,7 @@ class PlatformPageTest(unittest.TestCase):
             with self.subTest(width=width):
                 page, errors = self.open(width, fix=SAT, at=SAT_TIME)
                 page.wait_for_selector("#market[data-state=ready]")
-                self.assertEqual(page.inner_text("#market-cap"), "THIS WEEKEND ON BASE, LIVE")
+                self.assertEqual(page.inner_text("#market-cap"), "This weekend on Base, live")
                 self.assertIn("have not moved since the last update before the weekend", page.inner_text("#market-note"))
                 bars = [int(x) for x in page.eval_on_selector_all("#market-rows .code", "els => els.map(e => e.dataset.bars)")]
                 self.assertEqual(bars, [19, 19, 24])
@@ -482,29 +484,29 @@ class PlatformPageTest(unittest.TestCase):
                 self.assertEqual(page.inner_text("#wk-head"), "So far this weekend, this loan has held your floor every hour.")
                 self.assertIn("for the last", page.inner_text("#wk-lede"))
                 facts = page.inner_text("#wk-facts")
-                self.assertIn("REOPENS", facts)
+                self.assertIn("Reopens", facts)
                 self.assertIn("Sunday night", facts)
-                self.assertEqual(page.inner_text("#wk-to"), "NOW")
+                self.assertEqual(page.inner_text("#wk-to"), "now")
                 self.no_sideways(page)
                 self.assertEqual(errors, [])
 
     def test_sign_in_with_a_browser_wallet(self):
         page, _ = self.open(eth=True)
-        page.click("#sign-in")
+        page.click("#tr-go")  # BASE12: on the empty desk, Connect lives in the box only
         page.wait_for_selector(".wallet-item")
         self.assertIn("connected", page.inner_text("#who"))
-        self.assertEqual(page.inner_text(".wallet-item .tag"), "CONNECTED")
+        self.assertEqual(page.inner_text(".wallet-item .tag"), "Connected")
         # BASE11 (REALITY-BASE): connect asks for the address only. The old signature was never
         # checked, so it is no longer asked for.
         self.assertEqual(page.evaluate("window.ethereum.calls"), ["eth_requestAccounts"])
         page.wait_for_selector("#view-overview[data-state=ready]")
         page.click("#who .link")  # disconnect keeps the wallet, now watched
         page.wait_for_selector("#sign-in")
-        self.assertEqual(page.inner_text(".wallet-item .tag"), "WATCHING")
+        self.assertEqual(page.inner_text(".wallet-item .tag"), "Watching")
 
     def test_no_browser_wallet_says_so(self):
         page, _ = self.open()
-        page.click("#sign-in")
+        page.click("#tr-go")
         # BASE11: with no loan yet, it is said once, inside the trade box.
         self.assertIn("No browser wallet found", page.inner_text("#tr-week"))
         self.assertEqual(page.inner_text("#add-note"), "")
@@ -667,17 +669,17 @@ class PlatformPageTest(unittest.TestCase):
         first = page.eval_on_selector("#loan-list .loan-link", "a => a.getAttribute('href')")
         self.assertEqual(("#/weekend/" + page.input_value("#tr-loan")).lower(), first.lower())
         # The row and the box price the same loan the same way.
-        row = page.inner_text("#loan-list .loan .h-sub").split(" ")[0]
+        row = page.inner_text("#loan-list .loan .h-num")  # BASE12: the row's big number is the lower health
         self.assertEqual(page.inner_text("#tr-health"), row)
 
     def test_sample_borrower_for_a_judge_without_a_loan(self):
         page, errors = self.open(390)
-        page.click("#sample")
+        page.click("#tr-sample")
         page.wait_for_selector("#view-overview[data-state=ready]")
         self.assertEqual(page.inner_text("#ov-head"), "1 loan read, $301.39 borrowed.")
-        self.assertEqual(page.inner_text(".wallet-item .tag"), "SAMPLE")
+        self.assertEqual(page.inner_text(".wallet-item .tag"), "Sample")
         self.assertEqual(page.input_value(".wallet-name"), "Sample borrower")
-        self.assertFalse(page.is_visible("#sample-row"))
+        self.assertFalse(page.is_visible("#tr-sample"))
         page.wait_for_selector("#trade[data-state=ready]")
         self.assertEqual(errors, [])
 

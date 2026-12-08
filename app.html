@@ -30,19 +30,16 @@
         <div class="desk-side">
           <p class="label">Your desk</p>
           <h1 id="ov-head" class="display">Your loan has a weekend.</h1>
-          <p class="lede" id="ov-lede">For people who borrow against stock tokens on Base. Over a weekend the lending price can stand still while Base trades. See what that does to loans against NVDAc, TSLAc and AAPLc.</p>
+          <p class="lede" id="ov-lede">If you borrow against stock tokens on Base: over a weekend the lending price can stand still while Base trades. See what that does to your loan.</p>
           <dl class="stats" id="stats" hidden>
             <div><dt class="label">Wallets</dt><dd class="num" id="st-wallets"></dd></div>
-            <div><dt class="label">Borrowed, loans read</dt><dd class="num" id="st-debt"></dd></div>
+            <div><dt class="label">Borrowed</dt><dd class="num" id="st-debt"></dd></div>
             <div><dt class="label">Closest health</dt><dd class="num" id="st-health"></dd></div>
-            <div><dt class="label">Newest lending update</dt><dd id="st-weekend"></dd></div>
+            <div><dt class="label">Lending price</dt><dd id="st-weekend"></dd></div>
           </dl>
           <!-- THE TRADE BOX: one loan, one move, what it does to health. Read only. -->
         <section class="trade" id="trade" data-testid="trade" data-mode="repay" data-state="empty" aria-labelledby="tr-title">
-          <div class="tabs">
-            <span class="tab-one" id="tr-title">Repay</span>
-            <span class="tabs-note label case">An estimate, read only</span>
-          </div>
+          <h2 class="tr-title" id="tr-title">Repay</h2>
           <div class="panel" id="tr-panel">
             <div class="panel-top"><span class="label case" id="tr-in-label">You repay</span><span class="label case" id="tr-owes"></span></div>
             <div class="panel-row">
@@ -51,7 +48,6 @@
             </div>
             <div class="panel-foot"><span class="label case">USDC</span><span class="chips" id="tr-chips"></span></div>
           </div>
-          <span class="flip" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 4v15M6 13l6 6 6-6"/></svg></span>
           <div class="panel panel-out">
             <div class="panel-top"><span class="label case">Health after, estimate</span><span class="label case" id="tr-now"></span></div>
             <div class="panel-row" aria-live="polite"><span class="amount num" id="tr-health">-</span><span class="label case" id="tr-verdict"></span></div>
@@ -59,10 +55,10 @@
             <p class="panel-foot body" id="tr-week" aria-live="polite"></p>
           </div>
           <dl class="tr-details" id="tr-details"></dl>
-          <p class="note tr-est" id="tr-est" hidden>An estimate from the debt Morpho last recorded and the prices at this read, on the lower of the lending and Base price (the pool counts 0.71% lower while the lending price is frozen). Morpho checks with its own oracle and rounding.</p>
+          <p class="note tr-est" id="tr-est" hidden></p>
           <button class="go-btn" id="tr-go" type="button">Connect your wallet</button>
           <button class="go-btn go-alt" id="tr-sample" type="button" hidden>Try a sample borrower</button>
-          <p class="note tr-note" id="tr-note">Read only. Stock Desk sends nothing.</p>
+          <p class="note tr-note" id="tr-note"></p>
         </section>
           <div class="loans" id="loans" hidden>
             <div class="loans-head">
@@ -78,7 +74,6 @@
               <button class="arrow" type="submit" aria-label="Add wallet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg></button>
             </div>
             <p class="note" id="add-note" role="status"></p>
-            <p class="sample" id="sample-row">No loan of your own? <button class="link" id="sample" type="button">Try a sample borrower</button> <span class="label case">a public Morpho NVDAc loan, read live, not ours</span></p>
           </form>
         </div>
 
@@ -88,7 +83,7 @@
         <div class="unread-box" id="unread" hidden>
           <p class="label">Not read yet</p>
           <ul class="loan-list" id="unread-list" data-testid="unread"></ul>
-          <p class="note">This page prices NVDAc, TSLAc and AAPLc. It finds loans in the other listed Morpho stock markets on Base (GOOGLc, SPCXc, METAc, AMZNc, MSFTc) but cannot show their health or weekend yet.</p>
+          <p class="note">Stock Desk finds loans in the other Morpho stock markets on Base (GOOGLc, SPCXc, METAc, AMZNc, MSFTc) but prices only NVDAc, TSLAc and AAPLc so far.</p>
         </div>
         <div class="wallets-box" id="wallets-box" hidden>
           <p class="label">Your wallets</p>
@@ -99,10 +94,9 @@
           <div class="market-rows" id="market-rows"></div>
           <p class="note" id="market-note"></p>
           <ul class="legend label" aria-label="Legend">
-            <li><i class="k k-market"></i>One bar per hour: the Base pool against the frozen lending price</li>
-            <li><i class="k k-ok"></i>Your loan above your floor</li>
+            <li><i class="k k-ok"></i>Your loan, above your floor</li>
             <li><i class="k k-under"></i>Under your floor</li>
-            <li><i class="k k-liq"></i>Under 1.00 on the lower price</li>
+            <li><i class="k k-liq"></i>Under 1.00</li>
           </ul>
         </figure>
       </div>
@@ -127,7 +121,7 @@
         <div>
           <h2 class="label">Past weekends replayed on this loan today</h2>
           <table class="tbl" id="wk-record"><thead><tr><th>Weekend of</th><th>Lending price, Friday to Monday</th><th>Health if it moved that way from today</th></tr></thead><tbody></tbody></table>
-          <p class="note">Each row applies that weekend's lending price move to today's price and this loan. The bars above also grade today's loan, at each hour's past prices. Neither is the health the loan had back then.</p>
+          <p class="note">Each row applies that weekend's move to today's price and loan. It is not the health the loan had back then.</p>
         </div>
       </div>
       <div class="forecast" id="wk-forecast">
@@ -140,7 +134,7 @@
     <section class="view" id="view-agents" data-testid="agents" data-state="empty" hidden aria-labelledby="ag-head">
       <p class="label">Agents</p>
       <h1 id="ag-head" class="display small">Advisory rails for your agent.</h1>
-      <p class="lede">Add the address your agent borrows from. Set what it may do. Each of its loans against NVDAc, TSLAc and AAPLc is checked against the rails, and every refusal says why. A loan against another stock is named, not checked.</p>
+      <p class="lede">Add the address your agent borrows from and set what it may do. Each of its loans against NVDAc, TSLAc and AAPLc is checked against these rails.</p>
       <form class="add" id="add-agent" autocomplete="off">
         <div class="add-row two-in">
           <input name="name" placeholder="Agent name" aria-label="Agent name" maxlength="32">
@@ -152,7 +146,7 @@
       <div id="agent-list"></div>
       <aside class="enforce" aria-labelledby="enf-head">
         <h2 class="label" id="enf-head">Advisory today. How a rail becomes enforced.</h2>
-        <p class="body">Morpho lets an owner authorize another address, and that grant has no market, amount or expiry: an authorized agent can borrow any amount in any market (Morpho Blue source, Morpho.sol, setAuthorization). So never authorize the agent itself. The path we are building toward: authorize a small rails contract instead. It lets only your agent call it, only on your allowed markets, sends the loan to you, and reverts the borrow if health falls under your minimum or total debt passes your limit. A second path is a Safe with the Zodiac Roles module, which is live on Base. Neither is deployed by this page.</p>
+        <p class="body">A Morpho authorization has no market, amount or expiry limit (Morpho.sol, setAuthorization), so never authorize the agent itself. To enforce rails, authorize a small contract that lets only your agent borrow, only on your allowed markets, and reverts under your minimum health or over your limit. A Safe with the Zodiac Roles module, live on Base, is a second path. This page deploys neither.</p>
       </aside>
     </section>
 
@@ -160,13 +154,13 @@
     <section class="view" id="view-room" data-testid="room" data-state="empty" hidden aria-labelledby="rm-head">
       <p class="label">Room</p>
       <h1 id="rm-head" class="display small">What each agent may still borrow.</h1>
-      <p class="lede">The most each agent could borrow now and still hold your minimum health through a Monday open at your gap. Proposals only. This page sends no transaction; your wallet signs every move.</p>
+      <p class="lede">The most each agent could borrow now and still hold your minimum health through a Monday open at your gap. Proposals only: your wallet signs every move.</p>
       <ul class="proposals" id="proposals"></ul>
     </section>
   </main>
 
   <footer class="foot">
-    <p class="label">Read only. Prices and loans are read in your browser from public Base RPCs, again every 5 minutes. The list of your wallets, agents and rails stays in this browser; wallet addresses go to those public RPCs to read their loans.</p>
+    <p class="label">Read only. Stock Desk sends nothing. Your browser reads prices and loans from public Base RPCs every 5 minutes, which means sending them your wallet addresses. Your wallets, agents and rails stay in this browser.</p>
     <p class="label" id="foot-src"></p>
     <p class="label"><a href="index.html">The earlier single-loan check</a> · <a href="evidence.html">Evidence</a></p>
   </footer>
