@@ -67,7 +67,10 @@ main { flex: 1; padding: 0 var(--gut); }
 
 /* the desk: overview on the left, the trade box on the right; one column on a phone */
 #view-overview { padding-top: clamp(28px, 5vw, 64px); }
-.desk { display: grid; grid-template-columns: minmax(0, 1fr) minmax(360px, 440px); gap: clamp(32px, 5vw, 80px); align-items: start; }
+.desk { display: grid; grid-template-columns: minmax(0, 1fr) minmax(360px, 440px); grid-template-rows: repeat(5, auto) 1fr; column-gap: clamp(32px, 5vw, 80px); align-items: start; }
+.desk-side { display: contents; }
+.desk-side > * { grid-column: 1; }
+.desk-side > .trade { grid-column: 2; grid-row: 1 / -1; }
 .desk-side > .label { margin-bottom: 14px; }
 #view-overview .display { font-size: clamp(38px, 4.6vw, 64px); max-width: 16ch; margin-bottom: 18px; }
 #view-overview .lede { font-size: 15px; max-width: 58ch; margin-bottom: 28px; }
@@ -91,10 +94,11 @@ main { flex: 1; padding: 0 var(--gut); }
 .tabs [role=tab]:focus-visible, .chip:focus-visible, .flip:focus-visible, .go-btn:focus-visible { outline: 2px solid var(--cream); outline-offset: 2px; }
 .tabs-note { margin-left: auto; color: var(--cream-3); padding-right: 6px; }
 .panel { background: #141412; border-radius: 14px; padding: 16px 18px; display: grid; gap: 10px; }
+.panel:focus-within:has(.amount:focus-visible) { outline: 2px solid var(--cream); outline-offset: 2px; }
 .panel-out { background: transparent; border: 1px solid var(--line); }
 .panel-top, .panel-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 0; }
-.panel-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; }
-.amount { font: 500 40px/1.1 var(--mono); font-variant-numeric: tabular-nums; color: var(--cream); background: none; border: 0; padding: 0; min-width: 0; flex: 1; width: 100%; }
+.panel-row { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; min-height: 52px; flex-wrap: wrap; }
+.amount { font: 500 40px/1.1 var(--mono); font-variant-numeric: tabular-nums; color: var(--cream); background: none; border: 0; padding: 0; min-width: 6ch; flex: 1 1 6ch; width: 100%; }
 .amount::placeholder { color: var(--cream-3); }
 .amount:focus { outline: none; }
 .amount:disabled { color: var(--cream-3); }
@@ -119,6 +123,8 @@ main { flex: 1; padding: 0 var(--gut); }
 .tr-details dd { margin: 0; font-size: 13px; text-align: right; }
 .go-btn { width: 100%; border: 0; border-radius: 999px; padding: 17px; background: var(--cream); color: var(--ink); font: 500 16px/1 var(--sans); cursor: pointer; }
 .go-btn:disabled { background: #1f1e1b; color: var(--cream-3); cursor: default; }
+.go-alt { background: transparent; color: var(--cream); border: 1px solid var(--cream-3); padding: 14px; }
+.tr-details dd.warn { color: var(--under); }
 .tr-note { text-align: center; font-size: 12px; margin: 4px 0 2px; color: var(--cream-3); }
 
 /* one level down */
@@ -228,16 +234,14 @@ input[type=checkbox] { accent-color: var(--ink); width: 16px; height: 16px; }
   .desk { grid-template-columns: 1fr; gap: 0; }
   .desk-side > .label { margin-bottom: 10px; }
   .trade { position: static; }
-  .desk-side { display: contents; }
-  .desk-side > .label { order: 0; } #ov-head { order: 1; } #ov-lede { order: 2; } #stats { order: 3; }
-  .trade { order: 4; margin-bottom: 36px; } #loans { order: 5; } #add-wallet { order: 6; }
-  #view-overview[data-state=empty] #add-wallet { order: 3; margin: 0 0 32px; }
+  .desk { grid-template-rows: none; }
+  .desk-side > .trade { grid-column: 1; grid-row: auto; margin-bottom: 36px; }
 }
 @media (max-width: 720px) {
   .stats { grid-template-columns: 1fr 1fr; }
   .stats > div:nth-child(3) { padding-left: 0; border-left: 0; }
   .stats > div:nth-child(n+3) { border-top: 1px solid var(--line); }
-  .amount { font-size: 34px; }
+  .amount { font-size: 30px; }
   .pill select { max-width: 170px; font-size: 16px; }
   .bar { gap: 12px 20px; padding-top: 14px; padding-bottom: 12px; }
   .mark { order: 1; } .who { order: 2; margin-left: auto; } .nav { order: 3; width: 100%; }

@@ -472,7 +472,7 @@ class PlatformPageTest(unittest.TestCase):
                 self.add(page, W3D)
                 page.wait_for_selector("#view-overview[data-state=ready]")
                 # BASE11: the frozen state moved from the lede to the desk's stats strip.
-                self.assertTrue(page.inner_text("#st-weekend").startswith("Frozen, "), page.inner_text("#st-weekend"))
+                self.assertTrue(page.inner_text("#st-weekend").startswith("Frozen "), page.inner_text("#st-weekend"))
                 self.assertEqual(page.inner_text("#ov-head"), "1 loan read, $301.35 borrowed.")
                 page.click(".loan-link")
                 page.wait_for_selector("#view-weekend[data-state=ready]")
@@ -584,7 +584,11 @@ class PlatformPageTest(unittest.TestCase):
         after = debt - Decimal(100)
         floor2 = lambda x: (x * 100).to_integral_value(rounding=ROUND_FLOOR) / 100
         h_lend = floor2(units * lend * Decimal("0.625") / after)
+        h_pool = floor2(units * pool * Decimal("0.625") / after)
         h_mon = floor2(units * lend * Decimal("0.9") * Decimal("0.625") / after)
+        # "To your floor": the repay that brings health on the lower price to 1.30, to the cent up.
+        low = min(lend, pool)  # the fixture time is not frozen, so no pool margin applies
+        to_floor = (debt - units * low * Decimal("0.625") / Decimal("1.30")).quantize(Decimal("0.01"), rounding=ROUND_CEILING)
         for width in (390, 1440):
             with self.subTest(width=width):
                 page, errors = self.open(width)
@@ -596,14 +600,25 @@ class PlatformPageTest(unittest.TestCase):
                 page.fill("#tr-amount", "100")
                 details = page.eval_on_selector_all("#tr-details dd", "els => els.map(e => e.textContent)")
                 self.assertEqual(details[0], f"{h_lend:.2f}")
+                self.assertEqual(details[1], f"{h_pool:.2f}")
                 self.assertEqual(details[2], f"{h_mon:.2f}")
                 self.assertEqual(details[3], "$201.39")
-                self.assertEqual(page.inner_text("#tr-health"), min(details[0], details[1]))
-                self.assertEqual(page.inner_text("#tr-go"), "Repay on Morpho")
+                self.assertEqual(page.inner_text("#tr-health"), f"{min(h_lend, h_pool):.2f}")
+                self.assertEqual(page.inner_text("#tr-go"), "Open the NVDAc market on Morpho")
                 market = node("console.log(JSON.stringify(require('./loan.js').MARKETS.NVDAc))")
-                self.assertEqual(page.get_attribute("#tr-go", "data-href"), "https://app.morpho.org/base/market/" + market)
+                # The address Morpho itself serves this market on (probed 8 Dec 2026, 200).
+                url = f"https://app.morpho.org/base/variable/{market}/usdc-nvdac"
+                page.evaluate("() => { window.__opened = []; window.open = (u, t, f) => { window.__opened.push([u, t, f]); return null; }; }")
+                page.click("#tr-go")
+                self.assertEqual(page.evaluate("window.__opened"), [[url, "_blank", "noopener"]])
                 page.wait_for_function("Number(document.getElementById('tr-code').dataset.bars) === 50")
-                self.assertIn("holds your 1.30 floor every hour", page.inner_text("#tr-week"))
+                self.assertIn("holds your 1.30 floor in all 50 hours read", page.inner_text("#tr-week"))
+                page.fill("#tr-amount", "")
+                chips = page.locator("#tr-chips .chip")
+                self.assertEqual(chips.first.inner_text(), "To your floor" if to_floor > 0 else "Half")
+                if to_floor > 0:
+                    chips.first.click()
+                    self.assertEqual(page.input_value("#tr-amount"), str(to_floor))
                 # More than it owes: no health, no barcode, the button says why.
                 page.fill("#tr-amount", "400")
                 self.assertEqual(page.inner_text("#tr-go"), "More than this loan owes")
@@ -620,13 +635,21 @@ class PlatformPageTest(unittest.TestCase):
         self.assertEqual(page.inner_text("#tr-in-label"), "You borrow")
         page.click("#tr-chips .chip")
         self.assertEqual(page.input_value("#tr-amount"), "31.94")
-        self.assertEqual(page.inner_text("#tr-go"), "Borrow on Morpho")
+        self.assertEqual(page.inner_text("#tr-go"), "Open the NVDAc market on Morpho")
         self.assertEqual(page.eval_on_selector_all("#tr-details dd", "els => els[3].textContent"), "$333.33")
         page.fill("#tr-amount", "50")
-        self.assertEqual(page.inner_text("#tr-go"), "Over the $31.94 safe room")
+        self.assertEqual(page.inner_text("#tr-go"), "Over the $31.94 room at today's prices")
         self.assertTrue(page.is_disabled("#tr-go"))
         page.click("#tr-flip")
         self.assertEqual(page.get_attribute("#trade", "data-mode"), "repay")
+        self.assertEqual(page.input_value("#tr-amount"), "", "a switch of mode never carries an amount over")
+        # Amounts are digits and a point only; a comma or a hex number is refused, never guessed.
+        for bad in ("1,5", "0x10", "1.2.3", "-5", "abc", "1e9"):
+            page.fill("#tr-amount", bad)
+            self.assertEqual(page.inner_text("#tr-go"), "Enter an amount", bad)
+            self.assertEqual(page.inner_text("#tr-health"), "-", bad)
+        page.fill("#tr-amount", "$1 00")
+        self.assertEqual(page.eval_on_selector_all("#tr-details dd", "els => els[3].textContent"), "$201.39")
         self.assertEqual(errors, [])
 
     def test_trade_box_opens_on_the_loan_closest_to_its_floor(self):
@@ -664,10 +687,42 @@ class PlatformPageTest(unittest.TestCase):
                 self.no_sideways(page)
 
     def test_trade_box_without_a_wallet_connects(self):
-        page, _ = self.open()
+        page, _ = self.open(390)
         page.click("#tr-go")
-        self.assertIn("No browser wallet found", page.inner_text("#add-note"))
+        self.assertIn("No browser wallet found", page.inner_text("#tr-week"), "said where the visitor is looking")
+        page.click("#tr-sample")
+        page.wait_for_selector("#trade[data-state=ready]")
+        self.assertEqual(page.inner_text("#add-note"), "")
 
+    def test_a_refresh_keeps_the_loan_and_amount_on_screen(self):
+        # Codex review of BASE11: a re-read must not move a typed amount to another loan.
+        page, _ = self.open()
+        self.add(page, W8E, W3D, WFEED)
+        page.wait_for_function("document.getElementById('tr-loan').options.length === 4")
+        key = W3D.lower() + "/NVDAc"
+        page.select_option("#tr-loan", key)
+        page.fill("#tr-amount", "100")
+        page.evaluate("dispatchEvent(new HashChangeEvent('hashchange'))")
+        page.wait_for_selector("#view-overview[data-state=ready]")
+        page.wait_for_timeout(300)
+        self.assertEqual(page.input_value("#tr-loan"), key)
+        self.assertEqual(page.input_value("#tr-amount"), "100")
+        page.wait_for_function("Number(document.getElementById('tr-code').dataset.bars) === 50")
+        self.assertIn("NVDAc", page.get_attribute("#tr-code", "aria-label"))
+
+    def test_trade_box_says_what_it_did_not_read(self):
+        # Codex review of BASE11: with the other-markets read failed, the box says it could not
+        # check, never a bare "no loan".
+        body = node("const L=require('./loan.js');console.log(JSON.stringify(JSON.stringify(L.otherRequests('%s'))))" % WDEAD)
+        fix = {**FIX, "answers": {k: v for k, v in FIX["answers"].items() if k != body}}
+        page, _ = self.open(fix=fix)
+        self.add(page, WDEAD)
+        page.wait_for_selector("#view-overview[data-state=none]")
+        self.assertEqual(page.inner_text("#tr-go"), "No loan to plan")
+        week = page.inner_text("#tr-week")
+        self.assertIn("No loan against NVDAc, TSLAc or AAPLc read", week)
+        self.assertIn("Could not check", week)
+        self.assertIn("for loans against other stocks", week)
 
 if __name__ == "__main__":
     unittest.main()

@@ -66,7 +66,10 @@
   function readOther(address) {
     const k = address.toLowerCase();
     if (!otherReads.has(k)) {
-      otherReads.set(k, post(JSON.stringify(L.otherRequests(address))).then(L.parseOther).catch((e) => { otherReads.delete(k); throw e; }));
+      const body = JSON.stringify(L.otherRequests(address));
+      // Public RPCs refuse a batch now and then (rate limits); one retry after a second.
+      const once = () => post(body).then(L.parseOther);
+      otherReads.set(k, once().catch(() => new Promise((ok) => setTimeout(ok, 1000)).then(once)).catch((e) => { otherReads.delete(k); throw e; }));
     }
     return otherReads.get(k);
   }
@@ -167,7 +170,9 @@
 
   function walletName(w) { return w.label || short(w.address); }
 
+  let overviewSeq = 0;
   async function renderOverview() {
+    const seq = ++overviewSeq;
     const sec = $("view-overview");
     const has = store.wallets.length > 0;
     $("loans").hidden = !has;
@@ -182,11 +187,13 @@
     $("ov-lede").textContent = "Reading your wallets on Base…";
     let data;
     try { [data] = await Promise.all([allLoans(), getLive()]); } catch (e) {
+      if (seq !== overviewSeq) return; // a newer read is on its way
       sec.dataset.state = "failed";
       $("ov-lede").textContent = "Could not read Base prices right now, so the loans cannot be priced. Try again in a minute.";
-      renderTrade([], "Could not read Base right now.");
+      renderTrade([], { failed: "Could not read Base prices right now, so no loan can be planned. Try again in a minute." });
       return;
     }
+    if (seq !== overviewSeq) return; // a newer read is on its way
     const rows = data.loans.map((l) => ({ l, ...loanCheck(l) }))
       .sort((a, b) => a.c.health / a.loan.floor - b.c.health / b.loan.floor);
     const list = $("loan-list");
@@ -210,7 +217,9 @@
     for (const r of rows) list.append(loanRow(r));
     drawStats(rows, debt);
     drawUnread(others);
-    renderTrade(rows);
+    renderTrade(rows, {
+      unread: data.failed.map(walletName).join(", "), unchecked: data.unchecked.map(walletName).join(", "),
+      others: others.length ? `${loanWord(others.length)} against ${listStocks(others.map((o) => o.stock))}, ${usd(sumDebt(others))} borrowed,` : "", othersCount: others.length });
     $("foot-src").textContent = `Prices from Base block ${live.block.number} (${at(live.block.time)}) through ${new URL(live.rpc).host}.`;
   }
 
@@ -221,45 +230,56 @@
     $("st-debt").textContent = usd(debt);
     $("st-health").textContent = rows.length ? `${h2(rows[0].c.health)} ${rows[0].l.stock}` : "none read";
     // live.frozen: no lending update for over an hour (live.js). Said as that, no more.
-    $("st-weekend").textContent = live.frozen ? `Frozen, ${Math.floor(live.lending_age_s / 3600)} h since its last update` : "Moving";
+    $("st-weekend").textContent = live.frozen ? `Frozen ${Math.floor(live.lending_age_s / 3600)} h` : `${Math.max(1, Math.round(live.lending_age_s / 60))} min old`;
+    $("st-weekend").title = live.frozen ? "No lending price update for over an hour" : "Minutes since the newest lending price update";
   }
 
   // ---------- the trade box ----------
-  // One loan, one move (repay or borrow), and what it does to the loan's health: on the lower of
-  // the lending and Base price (L.check), through a 10% lower Monday open (L.replay), and hour by
-  // hour at last weekend's prices (W.grade). Read only: the button opens the loan's Morpho market,
-  // where the owner signs with their own wallet. This page sends nothing.
+  // One loan, one move (repay or borrow), and what it does to the loan's health: on the lender's
+  // price, on the raw Base pool price, on the lower of the two (L.check, which also takes a 0.71
+  // point margin off the pool while the lending price is frozen), if Monday opens 10% under
+  // today's lending price (L.replay), and hour by hour at last weekend's prices (W.grade).
+  // Read only: the button opens the loan's Morpho market. It passes no amount and signs nothing.
   const MONDAY = -10;
-  const MORPHO_APP = "https://app.morpho.org/base/market/";
-  let trade = { mode: "repay", key: null, picked: false, rows: [] };
+  const morphoUrl = (stock) => `https://app.morpho.org/base/variable/${L.MARKETS[stock]}/usdc-${stock.toLowerCase()}`;
+  let trade = { mode: "repay", key: null, picked: false, rows: [], seq: 0, status: null };
   const tradeKey = (r) => `${r.l.wallet.address.toLowerCase()}/${r.l.stock}`;
   const cents = (x) => Math.ceil(x * 100 - 1e-6) / 100;
+  const amountText = (x) => String(Math.round(x * 1e6) / 1e6); // USDC has 6 decimals
 
-  function renderTrade(rows, failed) {
+  // status: what the overview could not read, so the box never says "no loan" when it did not look.
+  function renderTrade(rows, status) {
     trade.rows = rows;
-    const box = $("trade");
+    trade.status = status || null;
     const sel = $("tr-loan");
     sel.replaceChildren();
     for (const r of rows) {
       const o = make("option", "", `${r.l.stock} · ${r.l.wallet.label || "…" + r.l.wallet.address.slice(-4)}`);
-      o.title = `${r.l.stock} in ${r.l.wallet.address}`;
-      o.value = tradeKey(r); sel.append(o);
+      o.value = tradeKey(r); o.title = `${r.l.stock} in ${r.l.wallet.address}`; sel.append(o);
     }
-    if (!rows.length) sel.append(make("option", "", failed ? "Not read" : "No loan yet"));
-    // The box opens on the loan closest to its floor, and keeps a loan the visitor picked.
-    if (!trade.picked || !rows.some((r) => tradeKey(r) === trade.key)) { trade.key = rows.length ? tradeKey(rows[0]) : null; trade.picked = false; }
+    if (!rows.length) sel.append(make("option", "", status && status.failed ? "Not read" : "No loan yet"));
+    // Open on the loan closest to its floor. Once the visitor picks a loan or types an amount,
+    // keep that loan while it exists; clear an amount typed for a loan that is gone.
+    const held = (trade.picked || $("tr-amount").value.trim() !== "") && rows.some((r) => tradeKey(r) === trade.key);
+    if (!held) {
+      trade.picked = false;
+      const next = rows.length ? tradeKey(rows[0]) : null;
+      if (trade.key && next !== trade.key) $("tr-amount").value = "";
+      trade.key = next;
+    }
     if (trade.key) sel.value = trade.key;
     sel.disabled = !rows.length;
     $("tr-amount").disabled = !rows.length;
-    box.dataset.state = rows.length ? "ready" : failed ? "failed" : "empty";
-    updateTrade(failed);
+    $("trade").dataset.state = rows.length ? "ready" : status && status.failed ? "failed" : "empty";
+    updateTrade();
   }
 
+  // A USDC amount: digits with an optional point and up to 6 decimals. "$" and spaces are
+  // dropped; a comma, a hex number or anything else is refused, never guessed.
   function tradeAmount() {
-    const raw = $("tr-amount").value.replace(/[$,\s]/g, "");
+    const raw = $("tr-amount").value.replace(/[$\s]/g, "");
     if (raw === "") return 0;
-    const v = Number(raw);
-    return Number.isFinite(v) && v >= 0 ? v : NaN;
+    return /^(\d+\.?\d{0,6}|\.\d{1,6})$/.test(raw) ? Number(raw) : NaN;
   }
 
   function setGo(label, action, href) {
@@ -270,83 +290,123 @@
     if (href) go.dataset.href = href; else delete go.dataset.href;
   }
 
-  function updateTrade(failed) {
+  function updateTrade() {
+    const seq = ++trade.seq;
     const box = $("trade");
     const repay = trade.mode === "repay";
     box.dataset.mode = trade.mode;
-    for (const b of document.querySelectorAll("#trade [role=tab]")) b.setAttribute("aria-selected", String(b.dataset.mode === trade.mode));
+    delete box.dataset.verdict;
+    for (const b of document.querySelectorAll("#trade [role=tab]")) {
+      const on = b.dataset.mode === trade.mode;
+      b.setAttribute("aria-selected", String(on)); b.tabIndex = on ? 0 : -1;
+    }
     $("tr-in-label").textContent = repay ? "You repay" : "You borrow";
     $("tr-weekend").textContent = "Read only";
-    const r = trade.rows.find((x) => tradeKey(x) === trade.key);
-    const chips = $("tr-chips");
-    chips.replaceChildren();
+    const code = $("tr-code");
+    code.replaceChildren(); delete code.dataset.bars; code.setAttribute("aria-label", "");
     const details = $("tr-details");
     details.replaceChildren();
-    delete box.dataset.verdict;
     const out = (h, v, why, now, owes) => {
-      if (h === "-") { $("tr-code").replaceChildren(); delete $("tr-code").dataset.bars; }
       $("tr-health").textContent = h; $("tr-verdict").textContent = v; $("tr-week").textContent = why;
       $("tr-now").textContent = now || ""; $("tr-owes").textContent = owes || "";
     };
+    const r = trade.rows.find((x) => tradeKey(x) === trade.key);
+    const want = [];
+    const chips = () => { // rebuilt only when the set changes, so a pressed chip keeps focus
+      const ids = want.map((c) => c[0] + c[1]).join("|");
+      const box2 = $("tr-chips");
+      if (box2.dataset.ids === ids) return;
+      box2.dataset.ids = ids; box2.replaceChildren();
+      for (const [label, v] of want) {
+        const b = make("button", "chip", label); b.type = "button";
+        b.addEventListener("click", () => { $("tr-amount").value = amountText(v); updateTrade(); });
+        box2.append(b);
+      }
+    };
     if (!r) {
-      out("-", "", failed || (store.wallets.length ? `No loan against ${READ.replace(" and ", " or ")} in your wallets yet.` : "Connect a wallet, paste an address, or try the sample borrower. Your loan and its weekend show here."));
-      if (failed) setGo("Could not read Base", "none");
+      const st = trade.status || {};
+      chips();
+      let why = "Connect a wallet, add an address below, or try the sample borrower. Your loan and its weekend show here.";
+      if (st.failed) why = st.failed;
+      else if (store.wallets.length) {
+        why = `No loan against ${READ.replace(" and ", " or ")} read in your wallets.`;
+        if (st.unread) why += ` Could not read ${st.unread}.`;
+        if (st.others) why += ` ${st.others} not read yet, so this box cannot plan ${st.othersCount === 1 ? "it" : "them"}.`;
+        if (st.unchecked) why += ` Could not check ${st.unchecked} for loans against other stocks.`;
+      }
+      out("-", "", why);
+      $("tr-sample").hidden = !!st.failed || store.wallets.some((w) => w.address.toLowerCase() === SAMPLE.toLowerCase());
+      if (st.failed) setGo("Could not read Base", "none");
       else if (store.wallets.length) setGo("No loan to plan", "none");
       else setGo("Connect your wallet", "connect");
       return;
     }
-    const debt = r.loan.debt;
+    $("tr-sample").hidden = true;
+    const debt = r.loan.debt; // exact USDC debt as read, not rounded
     const room = r.c.safe_to_borrow_usd;
-    const chip = (label, v) => {
-      const b = make("button", "chip", label); b.type = "button";
-      b.addEventListener("click", () => { $("tr-amount").value = v.toFixed(2); updateTrade(); });
-      chips.append(b);
-    };
-    if (repay) {
-      const toFloor = cents(debt - (r.c.cautious_usd * r.loan.cf) / store.floor);
-      if (toFloor > 0 && toFloor < debt) chip("To your floor", toFloor);
-      chip("Half", Math.floor(debt * 50) / 100);
-      chip("All", debt);
-    } else if (room > 0) chip("Safe room", room);
-    const amt = tradeAmount();
     const owes = `Owes ${usd(debt)}`;
     const now = `Now ${h2(r.c.health)}`;
-    if (!Number.isFinite(amt)) { out("-", "", "That is not an amount. Type a number of USDC.", now, owes); setGo("Enter an amount", "none"); return; }
+    if (debt <= 0 && repay) { chips(); out(h2(r.c.health), "No debt", "This loan owes nothing, so there is nothing to repay.", now, owes); setGo("Nothing to repay", "none"); return; }
+    if (repay) {
+      const toFloor = cents(debt - (r.c.cautious_usd * r.loan.cf) / store.floor);
+      if (toFloor > 0 && toFloor < debt) want.push(["To your floor", toFloor]);
+      want.push(["Half", Math.floor(debt * 50) / 100], ["All", debt]);
+    } else if (room > 0) want.push(["Room at today's prices", room]);
+    chips();
+    const amt = tradeAmount();
+    if (!Number.isFinite(amt)) { out("-", "", "Type an amount in USDC, like 100 or 25.50. No commas.", now, owes); setGo("Enter an amount", "none"); return; }
     if (repay && amt > debt + 1e-9) { out("-", "", `This loan owes ${usd(debt)}. Repay that much or less.`, now, owes); setGo("More than this loan owes", "none"); return; }
     const after = Math.max(0, repay ? debt - amt : debt + amt);
     const loan = { ...r.loan, debt: after };
-    const c2 = L.check(loan, pricesNow(), live.frozen, null);
-    const units = { NVDAc: 0, TSLAc: 0, AAPLc: 0 }; units[r.l.stock] = Number(r.l.units);
-    const [mon] = L.replay({ ...loan, units }, pricesNow(), [{ weekend: "", moves: { NVDAc: MONDAY, TSLAc: MONDAY, AAPLc: MONDAY } }]);
+    const p = pricesNow();
+    const c2 = L.check(loan, p, live.frozen, null);
+    const units = Number(r.l.units);
+    const ux = { NVDAc: 0, TSLAc: 0, AAPLc: 0 }; ux[r.l.stock] = units;
+    const [mon] = L.replay({ ...loan, units: ux }, p, [{ weekend: "", moves: { NVDAc: MONDAY, TSLAc: MONDAY, AAPLc: MONDAY } }]);
+    const hPool = after > 0 ? (units * p[r.l.stock].pool * loan.cf) / after : Infinity;
     const word = { OK: "Above your floor", UNDER_FLOOR: "Under your floor", AT_RISK: "Under 1.00 on the Base price", LIQUIDATABLE: "Under 1.00, can be liquidated", NO_DEBT: "No debt left" }[c2.verdict];
-    out(h2(c2.health), word, "", now, owes);
-    $("trade").dataset.verdict = c2.verdict.toLowerCase();
-    const dd = (k, v) => details.append(make("dt", "label case", k), make("dd", "num", v));
+    out(h2(c2.health), word, "", amt === 0 ? "" : now, owes);
+    if (amt === 0) $("tr-verdict").textContent = `Now, ${word.toLowerCase()}`;
+    box.dataset.verdict = c2.verdict.toLowerCase();
+    const dd = (k, v, low) => details.append(make("dt", "label case", k), make("dd", low ? "num warn" : "num", v));
     dd("On the lender's price", h2(c2.health_lender));
-    dd("On the Base price", h2(c2.health_cautious));
-    dd(`After a ${-MONDAY}% lower Monday open`, h2(mon.health));
+    dd("On the Base pool price", h2(hPool));
+    dd(`If Monday opens ${-MONDAY}% under today's lending price`, mon.health < store.floor ? `${h2(mon.health)}, under your floor` : h2(mon.health), mon.health < store.floor);
     dd("Debt after", usd(after));
-    // The barcode: last weekend's hours, graded on this loan at its new size.
-    const code = $("tr-code");
-    const key = trade.key, mode = trade.mode, a0 = amt;
+    // The barcode: last weekend's hours, graded on this loan at its new size. A newer update
+    // (another amount, loan, mode or a refresh) makes this answer stale, so it is dropped.
+    $("tr-week").textContent = "Reading last weekend from Base…";
     readWeekend(r.l.stock).then((wk) => {
-      if (trade.key !== key || trade.mode !== mode || tradeAmount() !== a0) return;
-      const g = W.grade(wk.bars, { units: Number(r.l.units), debt: after, cf: r.loan.cf, floor: store.floor }, wk.frozen.price);
+      if (seq !== trade.seq) return;
+      const g = W.grade(wk.bars, { units, debt: after, cf: r.loan.cf, floor: store.floor }, wk.frozen.price);
       const s = W.summary(g, wk.frozen, wk.reopen);
-      drawCode(code, g, `${r.l.stock} last weekend at this size, hour by hour, against your floor`);
+      const read = g.filter((b) => b.health != null).length;
       const when = wk.live ? "So far this weekend" : "At last weekend's prices";
-      $("tr-week").textContent = after <= 0 ? "No debt left, so no weekend risk on this loan." : s.under_floor_hours === 0
-        ? `${when}, at this size, it holds your ${store.floor.toFixed(2)} floor every hour.`
-        : `${when}, at this size, it is under your ${store.floor.toFixed(2)} floor for ${s.under_floor_hours} of ${g.length} hours.`;
-    }, () => { code.replaceChildren(); $("tr-week").textContent = "Could not read last weekend from Base right now."; });
+      drawCode(code, g, `${r.l.stock}, ${wk.live ? "this" : "last"} weekend at this loan size, ${read} of ${g.length} hours read, against your floor`);
+      const gaps = read < g.length ? ` ${g.length - read} of ${g.length} hours were not read.` : "";
+      $("tr-week").textContent = after <= 0 ? "No debt left, so no weekend risk on this loan."
+        : read === 0 ? "No hour of last weekend could be read from Base."
+        : s.under_floor_hours === 0 ? `${when}, at this size, it holds your ${store.floor.toFixed(2)} floor in all ${read} hours read.${gaps}`
+        : `${when}, at this size, it is under your ${store.floor.toFixed(2)} floor for ${s.under_floor_hours} of ${read} hours read.${gaps}`;
+    }, () => { if (seq === trade.seq) $("tr-week").textContent = "Could not read last weekend from Base right now."; });
     if (amt === 0) { setGo("Enter an amount", "none"); return; }
-    if (!repay && amt > room + 1e-9) { setGo(room > 0 ? `Over the ${usd(room)} safe room` : "No safe room at your floor", "none"); return; }
-    setGo(`${repay ? "Repay" : "Borrow"} on Morpho`, "morpho", MORPHO_APP + L.MARKETS[r.l.stock]);
+    if (!repay && amt > room + 1e-9) { setGo(room > 0 ? `Over the ${usd(room)} room at today's prices` : "No room at your floor today", "none"); return; }
+    setGo(`Open the ${r.l.stock} market on Morpho`, "morpho", morphoUrl(r.l.stock));
   }
 
   function startTrade() {
-    for (const b of document.querySelectorAll("#trade [role=tab]")) b.addEventListener("click", () => { trade.mode = b.dataset.mode; updateTrade(); });
-    $("tr-flip").addEventListener("click", () => { trade.mode = trade.mode === "repay" ? "borrow" : "repay"; updateTrade(); });
+    const tabs = [...document.querySelectorAll("#trade [role=tab]")];
+    const pick = (mode) => { if (trade.mode !== mode) $("tr-amount").value = ""; trade.mode = mode; updateTrade(); };
+    for (const b of tabs) {
+      b.addEventListener("click", () => pick(b.dataset.mode));
+      b.addEventListener("keydown", (e) => { // arrow keys move between the two tabs
+        if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+        e.preventDefault();
+        const next = tabs[(tabs.indexOf(b) + 1) % tabs.length];
+        pick(next.dataset.mode); next.focus();
+      });
+    }
+    $("tr-flip").addEventListener("click", () => pick(trade.mode === "repay" ? "borrow" : "repay"));
     $("tr-amount").addEventListener("input", () => updateTrade());
     $("tr-loan").addEventListener("change", (e) => { trade.key = e.target.value; trade.picked = true; $("tr-amount").value = ""; updateTrade(); });
     $("tr-go").addEventListener("click", () => {
@@ -681,7 +741,11 @@
   // ---------- sign in ----------
   async function signIn() {
     const eth = root.ethereum;
-    if (!eth || !eth.request) { $("add-note").textContent = "No browser wallet found. Paste an address above to watch it instead."; location.hash = "#/"; return; }
+    if (!eth || !eth.request) {
+      $("add-note").textContent = "No browser wallet found. Paste an address to watch it instead.";
+      if (!trade.rows.length) $("tr-week").textContent = "No browser wallet found in this browser. Add an address below, or try the sample borrower.";
+      location.hash = "#/"; return;
+    }
     try {
       const [addr] = await eth.request({ method: "eth_requestAccounts" });
       const msg = `Connect this wallet to Stock Desk on this browser.\nAddress: ${addr}\nSigning sends no transaction and costs nothing.\nIssued: ${new Date().toISOString()}`;
@@ -751,10 +815,13 @@
       if (!(v >= 1)) { $("floor").value = store.floor.toFixed(2); return; }
       store.floor = v; save(); route();
     });
-    $("sample").addEventListener("click", () => {
+    const sample = () => {
       if (!store.wallets.some((w) => w.address.toLowerCase() === SAMPLE.toLowerCase())) store.wallets.push({ address: SAMPLE, label: "Sample borrower", signed: false, sample: true });
+      $("add-note").textContent = "";
       save(); location.hash = "#/"; route();
-    });
+    };
+    $("sample").addEventListener("click", sample);
+    $("tr-sample").addEventListener("click", sample);
     startTrade();
     renderWho();
     addEventListener("hashchange", route);
