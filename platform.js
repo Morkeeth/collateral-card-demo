@@ -60,6 +60,21 @@
     }
     return walletReads.get(k);
   }
+  // Loans in the other listed Morpho stock markets: found, not priced. A separate batch, so a
+  // failure here is said as "could not check", never read as "none".
+  const otherReads = new Map();
+  function readOther(address) {
+    const k = address.toLowerCase();
+    if (!otherReads.has(k)) {
+      otherReads.set(k, post(JSON.stringify(L.otherRequests(address))).then(L.parseOther).catch((e) => { otherReads.delete(k); throw e; }));
+    }
+    return otherReads.get(k);
+  }
+  const READ = "NVDAc, TSLAc and AAPLc";
+  const listStocks = (xs) => { const u = [...new Set(xs)]; return u.length < 2 ? u.join("") : `${u.slice(0, -1).join(", ")} and ${u[u.length - 1]}`; };
+  const sumDebt = (xs) => xs.reduce((s, x) => s + Number(x.debt), 0);
+  const loanWord = (n) => `${n} ${n === 1 ? "loan" : "loans"}`;
+
   // The weekend read makes many small calls; publicnode answers them with fewer rate limits
   // than mainnet.base.org (429s seen 7 Dec), so it goes first, with the other as fallback.
   const weekends = new Map();
@@ -137,13 +152,14 @@
     return { loan, c: L.check(loan, pricesNow(), live.frozen, Number(l.available)) };
   }
   async function allLoans() {
-    const got = await Promise.all(store.wallets.map((w) => readWallet(w.address).then((r) => ({ w, r }), () => ({ w, r: null }))));
-    const loans = [], failed = [];
-    for (const { w, r } of got) {
-      if (!r) { failed.push(w); continue; }
-      for (const l of r.loans) loans.push({ ...l, wallet: w });
+    const got = await Promise.all(store.wallets.map((w) => Promise.all([
+      readWallet(w.address).catch(() => null), readOther(w.address).catch(() => null)]).then(([r, o]) => ({ w, r, o }))));
+    const loans = [], failed = [], others = [], unchecked = [];
+    for (const { w, r, o } of got) {
+      if (!r) failed.push(w); else for (const l of r.loans) loans.push({ ...l, wallet: w });
+      if (!o) unchecked.push(w); else for (const l of o) others.push({ ...l, wallet: w });
     }
-    return { loans, failed, reads: got };
+    return { loans, failed, others, unchecked, reads: got };
   }
 
   function walletName(w) { return w.label || short(w.address); }
@@ -171,20 +187,41 @@
     list.replaceChildren();
     const debt = rows.reduce((s, r) => s + r.loan.debt, 0);
     const wallets = new Set(rows.map((r) => r.l.wallet.address)).size;
+    const others = data.others;
+    const notRead = others.length ? ` ${loanWord(others.length)} against ${listStocks(others.map((o) => o.stock))}, ${usd(sumDebt(others))} borrowed, ${others.length === 1 ? "is" : "are"} not read yet: listed below.` : "";
     if (!rows.length) {
-      $("ov-head").textContent = "No stock loans yet.";
-      $("ov-lede").textContent = `${store.wallets.length === 1 ? "This wallet has" : "These wallets have"} no Morpho loan against NVDAc, TSLAc or AAPLc on Base.` + held(data.reads);
+      $("ov-head").textContent = others.length ? "No loan this page reads yet." : "No stock loans yet.";
+      $("ov-lede").textContent = `${store.wallets.length === 1 ? "This wallet has" : "These wallets have"} no Morpho loan against NVDAc, TSLAc or AAPLc on Base.` + notRead + held(data.reads);
       sec.dataset.state = "none";
     } else {
       const worst = rows[0];
-      $("ov-head").textContent = `${rows.length} ${rows.length === 1 ? "loan" : "loans"}, ${usd(debt)} borrowed.`;
+      $("ov-head").textContent = `${loanWord(rows.length)} read, ${usd(debt)} borrowed.`;
       $("ov-lede").textContent = `Across ${wallets} ${wallets === 1 ? "wallet" : "wallets"}. Closest to your ${store.floor.toFixed(2)} floor: ${worst.l.stock} in ${walletName(worst.l.wallet)}, health ${h2(worst.c.health_lender)} on the lender's price, ${h2(worst.c.health_cautious)} on the Base price. ` +
-        (live.frozen ? "The lending price is frozen now, so each loan uses the lower of it and the Base price." : "Lending prices are moving now. Each loan uses the lower of the lending and Base price.");
+        (live.frozen ? "The lending price is frozen now, so each loan uses the lower of it and the Base price." : "Lending prices are moving now. Each loan uses the lower of the lending and Base price.") + notRead;
       sec.dataset.state = "ready";
     }
     if (data.failed.length) $("ov-lede").textContent += ` Could not read ${data.failed.map(walletName).join(", ")}.`;
+    if (data.unchecked.length) $("ov-lede").textContent += ` Could not check ${data.unchecked.map(walletName).join(", ")} for loans against other stocks.`;
     for (const r of rows) list.append(loanRow(r));
+    drawUnread(others);
     $("foot-src").textContent = `Prices from Base block ${live.block.number} (${at(live.block.time)}) through ${new URL(live.rpc).host}.`;
+  }
+
+  // Loans this page finds but does not price: no health, no weekend, no link. Said plainly.
+  function drawUnread(others) {
+    const box = $("unread");
+    const ul = $("unread-list");
+    ul.replaceChildren();
+    box.hidden = !others.length;
+    for (const o of others) {
+      const li = make("li", "loan unread");
+      li.dataset.stock = o.stock;
+      const id = make("span", "loan-id");
+      id.append(make("span", "stock", o.stock), make("span", "wallet label case", walletName(o.wallet)));
+      li.append(id, make("span", "h-num unread-h", "Not read yet"),
+        make("span", "loan-meta label", `${usd(Number(o.debt))} borrowed · ${o.units} ${o.stock} as collateral · Morpho market at ${o.lltv}% LLTV`));
+      ul.append(li);
+    }
   }
 
   function held(reads) {
@@ -414,16 +451,17 @@
   }
 
   async function agentView(ag) {
-    const r = await readWallet(ag.address);
+    const [r, others] = await Promise.all([readWallet(ag.address), readOther(ag.address).catch(() => null)]);
     const loans = r.loans.map((l) => ({ stock: l.stock, units: Number(l.units), debt: Number(l.debt), available: Number(l.available), cf: 0.625 }));
-    return { loans, verdict: R.check(ag.rails, loans, pricesNow(), live.frozen) };
+    return { loans, others, verdict: R.check(ag.rails, loans, pricesNow(), live.frozen) };
   }
 
   async function drawVerdicts(ag, ul) {
     let v;
     try { v = await agentView(ag); } catch (e) { ul.replaceChildren(make("li", "note", "Could not read this agent's loans on Base right now.")); return; }
     ul.replaceChildren();
-    if (!v.loans.length) { ul.append(make("li", "note", "This address has no Morpho loan against NVDAc, TSLAc or AAPLc. Nothing to check yet.")); return; }
+    const extra = unreadNote(ag, v);
+    if (!v.loans.length) { ul.append(make("li", "note", `This address has no Morpho loan against ${READ.replace(" and ", " or ")}.${extra ? "" : " Nothing to check yet."}`)); if (extra) ul.append(extra); return; }
     for (const x of v.verdict.loans) {
       const li = make("li", "verdict");
       li.dataset.result = x.refusals.length ? "refused" : "inside";
@@ -435,6 +473,16 @@
       li.append(why);
       ul.append(li);
     }
+    if (extra) ul.append(extra);
+  }
+
+  // The rails cover NVDAc, TSLAc and AAPLc only. Any other loan this agent holds is named, with
+  // what that leaves out, instead of passing as covered.
+  function unreadNote(ag, v) {
+    const name = ag.name || short(ag.address);
+    if (v.others == null) return make("li", "note", `Could not check ${name} for loans against other stocks right now. The rails here cover ${READ} only.`);
+    if (!v.others.length) return null;
+    return make("li", "note unread-note", `Not read yet: ${name} also owes ${usd(sumDebt(v.others))} against ${listStocks(v.others.map((o) => o.stock))}. The rails cover ${READ} only, so its total debt and max borrow here leave that loan out.`);
   }
 
   // ---------- room ----------
@@ -470,11 +518,13 @@
       if (v.verdict.over_max) { // one figure for the agent, not one per loan
         const over = Math.ceil((v.verdict.total_debt - ag.rails.max_borrow) * 100 - 1e-6) / 100;
         const li = make("li", "proposal"); li.dataset.kind = "repay";
-        li.append(make("p", "label case", `${ag.name || short(ag.address)} · all loans`), make("p", "big num", `Repay ${usd(over)}`),
-          make("p", "body", `In total, across its loans, to get under its ${usd(ag.rails.max_borrow)} max borrow. It owes ${usd(v.verdict.total_debt)}.`));
+        li.append(make("p", "label case", `${ag.name || short(ag.address)} · its ${READ} loans`), make("p", "big num", `Repay ${usd(over)}`),
+          make("p", "body", `In total, across those loans, to get under its ${usd(ag.rails.max_borrow)} max borrow. It owes ${usd(v.verdict.total_debt)}.`));
         ul.append(li);
       }
       if (v.loans.length > 1) ul.append(make("li", "note", `${ag.name || short(ag.address)}'s max borrow is one budget across its loans; the borrowing room above already shares it.`));
+      const extra = unreadNote(ag, v);
+      if (extra) ul.append(extra);
     }
     sec.dataset.state = "ready";
   }

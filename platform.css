@@ -108,6 +108,12 @@ main { flex: 1; padding: 0 var(--gut); }
 .loan-meta { grid-area: meta; text-transform: none; letter-spacing: 0; font: 400 15px/1.4 var(--sans); }
 .go { grid-area: go; justify-self: end; width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--cream-3); display: grid; place-items: center; }
 .loan-link:hover .go { background: var(--cream); color: var(--ink); border-color: var(--cream); }
+.unread-box { margin-top: 40px; }
+.unread-box > .label { border-bottom: 1px solid var(--line); padding-bottom: 12px; margin: 0; }
+.loan.unread { display: grid; grid-template-columns: 150px 1fr; grid-template-areas: "id h" "meta meta"; gap: 8px 28px; align-items: center; padding: 22px 0; color: var(--cream-2); }
+.loan.unread .loan-id { grid-area: id; }
+.unread-h { grid-area: h; font: 400 15px/1.4 var(--sans); color: var(--cream-2); }
+.unread-note { color: var(--cream); }
 .wallet-list { margin-top: 40px; display: grid; gap: 4px; }
 .wallet-item { display: grid; grid-template-columns: 200px 110px 1fr auto; gap: 16px; align-items: center; }
 .wallet-name { padding: 8px 0; }

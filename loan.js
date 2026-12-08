@@ -24,6 +24,18 @@
     AAPLc: "0xae1a30486234bf7e7ac166c7c03d9bc5f2cd8a39be2c48e73c665ac7148c3c28",
   };
   const MORPHO_LLTV_PCT = "62.5";
+  // The other listed Morpho stock-token markets on Base (Morpho API, listed=true, 8 Dec 2026),
+  // each read on chain the same day with idToMarketParams: USDC loan, this collateral, this LLTV.
+  // This page does not price these stocks yet. It only checks whether a wallet has a loan in
+  // one, so the overview can say so instead of leaving it out. Unlisted markets are not checked.
+  const OTHER = [
+    { stock: "GOOGLc", lltv: "77", market: "0xa3913d896b7e9c0e0a84f1be27d376cf2065616101cb7c44674af8a154e684cc" },
+    { stock: "GOOGLc", lltv: "62.5", market: "0x0cc78b1f4993015116e90626a18a1ba0e1ca73d0b75781b231d02fa5536e62a5" },
+    { stock: "SPCXc", lltv: "62.5", market: "0xce983b9ee6344e16ebbcc66812f23caafc63ae83fcc14fa29b66c7e69e9cecf6" },
+    { stock: "METAc", lltv: "62.5", market: "0x44b343b5087c0bd34207cb5c199f12030777bf6b8c0a128438246f1212f37ca5" },
+    { stock: "AMZNc", lltv: "62.5", market: "0xcca091ada0a486dd74743ab5f1b1b972adefaad357e2634fd7362a0d798dcd42" },
+    { stock: "MSFTc", lltv: "62.5", market: "0x4f9329a87a70e722cdab07b3647ef705671b25079d4f3bae559be5cfe12a7318" },
+  ];
   const POSITION = "0x93c52062"; // position(bytes32,address)
   const MARKET = "0x5c60e39a"; // market(bytes32)
 
@@ -173,7 +185,40 @@
     return parseWallet(answers).held;
   }
 
-  const api = { TOKENS, ORDER, BAND_PTS, MORPHO, MARKETS, MORPHO_LLTV_PCT, readLoan, value, check, replay, balanceRequests, parseWallet, parseBalances, morphoDebt };
+  // A second, separate batch: the wallet's position (ids 60+) and the market totals (ids 80+)
+  // in each OTHER market. Kept apart from balanceRequests so a failure here never hides the
+  // loans this page does read.
+  function otherRequests(address) {
+    if (!/^0x[0-9a-fA-F]{40}$/.test(String(address).trim())) throw new Error("Not a wallet address.");
+    const arg = String(address).trim().slice(2).toLowerCase().padStart(64, "0");
+    const call = (id, to, data) => ({ jsonrpc: "2.0", id, method: "eth_call", params: [{ to, data }, "latest"] });
+    return [
+      ...OTHER.map((m, i) => call(60 + i, MORPHO, POSITION + m.market.slice(2) + arg)),
+      ...OTHER.map((m, i) => call(80 + i, MORPHO, MARKET + m.market.slice(2))),
+    ];
+  }
+
+  // Loans in the OTHER markets: stock, units of collateral, USDC debt. Not priced here.
+  function parseOther(answers) {
+    const by = Object.fromEntries((answers || []).map((a) => [a.id, a]));
+    const get = (id) => {
+      const a = by[id];
+      if (!a || a.error || a.result == null) throw new Error("Missing RPC answer.");
+      return a.result === "0x" ? "0x" + "0".repeat(64) : a.result;
+    };
+    const out = [];
+    OTHER.forEach((m, i) => {
+      const [, borrowShares, collateral] = words(get(60 + i));
+      const t = words(get(80 + i));
+      if (collateral > 0n || borrowShares > 0n) {
+        out.push({ stock: m.stock, market: m.market, lltv: m.lltv, units: units8(collateral),
+                   debt: borrowShares > 0n ? morphoDebt(borrowShares, t[2], t[3]) : "0.00" });
+      }
+    });
+    return out;
+  }
+
+  const api = { TOKENS, ORDER, BAND_PTS, MORPHO, MARKETS, MORPHO_LLTV_PCT, OTHER, readLoan, value, check, replay, balanceRequests, parseWallet, parseBalances, morphoDebt, otherRequests, parseOther };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.StockLoan = api;
 })(typeof window !== "undefined" ? window : globalThis);

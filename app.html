@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Stock Desk · the weekend platform for stock loans on Base</title>
-  <meta name="description" content="Every Morpho stock loan across your Base wallets, what the weekend does to each, and the rails your agents borrow inside.">
+  <meta name="description" content="Your Morpho loans against NVDAc, TSLAc and AAPLc across your Base wallets, what the weekend does to each, and the rails your agents borrow inside.">
   <link rel="preload" href="fonts/newsreader-latin-variable.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="platform.css">
   <link rel="icon" href="data:,">
@@ -28,7 +28,7 @@
     <section class="view" id="view-overview" data-testid="overview" data-state="empty" aria-labelledby="ov-head">
       <div class="hero">
         <h1 id="ov-head" class="display">Your loan has a weekend.</h1>
-        <p class="lede" id="ov-lede">For people who borrow against stock tokens on Base, and the agents that borrow for them. From Friday close to Sunday night your lender&rsquo;s price stands still. Base keeps trading. See what that does to every loan you hold.</p>
+        <p class="lede" id="ov-lede">For people who borrow against stock tokens on Base, and the agents that borrow for them. From Friday close to Sunday night your lender&rsquo;s price stands still. Base keeps trading. See what that does to your loans against NVDAc, TSLAc and AAPLc.</p>
         <form class="add" id="add-wallet" autocomplete="off">
           <label class="label" for="wallet-input">Add a wallet</label>
           <div class="add-row">
@@ -48,10 +48,15 @@
 
       <div class="loans" id="loans" hidden>
         <div class="loans-head">
-          <p class="label">Every Morpho stock loan in your wallets, closest to its floor first</p>
+          <p class="label">Loans against NVDAc, TSLAc and AAPLc, closest to your floor first</p>
           <label class="floor label">Your floor <input id="floor" value="1.30" inputmode="decimal" aria-label="Your safety floor"></label>
         </div>
         <ul class="loan-list" id="loan-list"></ul>
+        <div class="unread-box" id="unread" hidden>
+          <p class="label">Not read yet</p>
+          <ul class="loan-list" id="unread-list" data-testid="unread"></ul>
+          <p class="note">This page prices NVDAc, TSLAc and AAPLc. It finds loans in the other listed Morpho stock markets on Base (GOOGLc, SPCXc, METAc, AMZNc, MSFTc) but cannot show their health or weekend yet.</p>
+        </div>
         <ul class="wallet-list" id="wallet-list" aria-label="Your wallets"></ul>
       </div>
 

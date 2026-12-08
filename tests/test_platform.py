@@ -45,6 +45,27 @@ REPLAY = ("const f=require('./tests/fixtures/platform-rpc-7dec.json');"
 
 
 @unittest.skipIf(NODE is None, "node is not installed")
+class OtherMarketsTest(unittest.TestCase):
+    """Loans in the other listed Morpho stock markets are found, not priced."""
+
+    def test_other_markets_are_read_in_a_separate_batch(self):
+        got = node("const L=require('./loan.js');const a=L.balanceRequests('%s').map(r=>r.id),b=L.otherRequests('%s').map(r=>r.id);"
+                   "console.log(JSON.stringify({a,b,other:L.OTHER.map(m=>m.stock),read:L.ORDER}))" % (W8E, W8E))
+        self.assertFalse(set(got["a"]) & set(got["b"]), "ids must not collide")
+        self.assertFalse(set(got["other"]) & set(got["read"]), "a read stock is not also listed as unread")
+        self.assertEqual(sorted(set(got["other"])), ["AMZNc", "GOOGLc", "METAc", "MSFTc", "SPCXc"])
+
+    def test_real_googlc_loan_is_found_with_its_debt(self):
+        got = node("const f=require('./tests/fixtures/platform-rpc-7dec.json');const L=require('./loan.js');"
+                   "console.log(JSON.stringify(L.parseOther(f.answers[JSON.stringify(L.otherRequests('%s'))])))" % W8E)
+        self.assertEqual([(x["stock"], x["units"], x["debt"], x["lltv"]) for x in got], [("GOOGLc", "34.45882016", "4020.68", "77")])
+
+    def test_missing_answer_is_an_error_never_none(self):
+        with self.assertRaises(subprocess.CalledProcessError):
+            node("const L=require('./loan.js');L.parseOther([]);console.log('[]')")
+
+
+@unittest.skipIf(NODE is None, "node is not installed")
 class WeekendReaderTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -311,12 +332,24 @@ class PlatformPageTest(unittest.TestCase):
                 page, errors = self.open(width)
                 self.add(page, W8E, W3D, WFEED)
                 page.wait_for_selector("#view-overview[data-state=ready]")
-                self.assertEqual(page.inner_text("#ov-head"), "4 loans, $3,321.27 borrowed.")
-                stocks = page.eval_on_selector_all(".loan .stock", "els => els.map(e => e.textContent)")
-                healths = [float(x) for x in page.eval_on_selector_all(".loan .h-num", "els => els.map(e => e.textContent)")]
+                self.assertEqual(page.inner_text("#ov-head"), "4 loans read, $3,321.27 borrowed.")
+                stocks = page.eval_on_selector_all("#loan-list .loan .stock", "els => els.map(e => e.textContent)")
+                healths = [float(x) for x in page.eval_on_selector_all("#loan-list .loan .h-num", "els => els.map(e => e.textContent)")]
                 self.assertEqual(sorted(stocks), ["AAPLc", "AAPLc", "NVDAc", "NVDAc"])
                 self.assertEqual(healths, sorted(healths))
                 self.assertIn("3,017.84 borrowed", page.inner_text("#loan-list"))
+                # Codex review of BASE9: the page names the three stocks it reads and lists the rest
+                # as not read yet, instead of calling the read three "every" loan.
+                self.assertEqual(page.inner_text("#loans .loans-head .label").lower(), "loans against nvdac, tslac and aaplc, closest to your floor first")
+                self.assertIn("4 loans against GOOGLc, SPCXc and METAc, $4,024.50 borrowed, are not read yet", page.inner_text("#ov-lede"))
+                self.assertTrue(page.is_visible("#unread"))
+                unread = page.eval_on_selector_all("#unread-list .unread", "els => els.map(e => e.dataset.stock)")
+                self.assertEqual(sorted(unread), ["GOOGLc", "GOOGLc", "METAc", "SPCXc"])
+                self.assertEqual(page.locator("#unread-list a").count(), 0, "an unread loan has no weekend to link to")
+                self.assertEqual(page.locator("#unread-list .unread-h").all_inner_texts(), ["Not read yet"] * 4)
+                self.assertIn("$4,020.68 borrowed · 34.45882016 GOOGLc as collateral · Morpho market at 77% LLTV", page.inner_text("#unread-list"))
+                self.assertNotIn("every loan", page.inner_text("body").lower())
+                self.assertNotIn("every morpho", page.inner_text("body").lower())
                 self.assertFalse(page.is_visible("#steps"))
                 page.wait_for_function("[...document.querySelectorAll('.loan .mini')].every(e => Number(e.dataset.bars) > 0)")
                 self.no_sideways(page)
@@ -435,7 +468,7 @@ class PlatformPageTest(unittest.TestCase):
                 self.add(page, W3D)
                 page.wait_for_selector("#view-overview[data-state=ready]")
                 self.assertIn("The lending price is frozen now", page.inner_text("#ov-lede"))
-                self.assertEqual(page.inner_text("#ov-head"), "1 loan, $301.35 borrowed.")
+                self.assertEqual(page.inner_text("#ov-head"), "1 loan read, $301.35 borrowed.")
                 page.click(".loan-link")
                 page.wait_for_selector("#view-weekend[data-state=ready]")
                 self.assertEqual(page.inner_text("#wk-head"), "So far this weekend, this loan has held your floor every hour.")
@@ -471,6 +504,38 @@ class PlatformPageTest(unittest.TestCase):
         page.wait_for_selector("#view-overview[data-state=failed]")
         self.assertIn("Could not read Base prices", page.inner_text("#ov-lede"))
 
+    def test_an_agent_with_an_unread_loan_says_the_rails_leave_it_out(self):
+        # 0x8E87 owes $3,017.84 on AAPLc and $4,020.68 on GOOGLc. The rails read only the first.
+        for width in (390, 1440):
+            with self.subTest(width=width):
+                page, errors = self.open(width)
+                page.goto(self.url + "#/agents")
+                page.fill("#add-agent input[name=address]", W8E)
+                page.click("#add-agent .arrow")
+                page.wait_for_selector(".verdict")
+                page.wait_for_selector(".unread-note")
+                note = page.inner_text(".unread-note")
+                self.assertIn("also owes $4,020.68 against GOOGLc", note)
+                self.assertIn("The rails cover NVDAc, TSLAc and AAPLc only", note)
+                page.goto(self.url + "#/room")
+                page.wait_for_selector("#view-room[data-state=ready]")
+                self.assertIn("also owes $4,020.68 against GOOGLc", page.inner_text("#proposals"))
+                self.no_sideways(page)
+                self.assertEqual(errors, [])
+
+    def test_other_markets_unchecked_is_said_never_none(self):
+        # If the other-markets read fails, the page says it could not check, and still shows the
+        # loans it did read.
+        body = node("const L=require('./loan.js');console.log(JSON.stringify(JSON.stringify(L.otherRequests('%s'))))" % W3D)
+        fix = {**FIX, "answers": {k: v for k, v in FIX["answers"].items() if k != body}}
+        page, _ = self.open(fix=fix)
+        self.add(page, W3D)
+        page.wait_for_selector("#view-overview[data-state=ready]")
+        self.assertEqual(page.inner_text("#ov-head"), "1 loan read, $301.39 borrowed.")
+        self.assertIn("Could not check", page.inner_text("#ov-lede"))
+        self.assertIn("for loans against other stocks", page.inner_text("#ov-lede"))
+        self.assertFalse(page.is_visible("#unread"))
+
     def test_a_failed_read_is_tried_again(self):
         # Cold review S1: after Base comes back, the next view reads again without a reload.
         page, _ = self.open(mode="fail")
@@ -480,7 +545,7 @@ class PlatformPageTest(unittest.TestCase):
         stub(page)
         self.add(page, W3D)
         page.wait_for_selector("#view-overview[data-state=ready]")
-        self.assertEqual(page.inner_text("#ov-head"), "1 loan, $301.39 borrowed.")
+        self.assertEqual(page.inner_text("#ov-head"), "1 loan read, $301.39 borrowed.")
 
 
 if __name__ == "__main__":
