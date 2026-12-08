@@ -6,6 +6,7 @@
 // never filled in.
 // tests/test_weekend.py runs the pure functions under node on saved answers.
 (function (root) {
+  const Loan = root.StockLoan || require("./loan.js");
   const GETROUND = "0x9a6fc8f5"; // getRoundData(uint80)
   const LATEST = "0xfeaf968c"; // latestRoundData()
   const HOUR = 3600;
@@ -81,13 +82,11 @@
   // frozen lending price and the pool price less the in-sample band. Morpho itself liquidates on
   // the lending price only, which stood still all weekend.
   // loan: { units, debt, cf, floor }. class: "ok", "under" (under the floor), "liq" (under 1.00).
-  const BAND_PTS = 0.71;
   function grade(barsIn, loan, frozenPrice) {
     return barsIn.map((b) => {
       if (b.pool == null) return { ...b, health: null, cls: "none" };
       if (!loan || !(loan.debt > 0)) return { ...b, health: null, cls: "market" };
-      const low = Math.min(frozenPrice == null ? Infinity : frozenPrice, b.pool * (1 - BAND_PTS / 100));
-      const h = (low * loan.units * loan.cf) / loan.debt;
+      const h = Loan.lowHealth(frozenPrice, b.pool, loan.units, loan.cf, loan.debt); // the desk's exact rule
       return { ...b, health: h, cls: h < 1 ? "liq" : h < loan.floor ? "under" : "ok" };
     });
   }

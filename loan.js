@@ -68,30 +68,83 @@
   // weekend: when the feed is frozen, the pool price minus the error band. The pool price can
   // only lower the answer: each stock uses the lower of the two, so a pushed-up pool never
   // raises the safe amount.
+  // Exact decimals. Every input here is a short decimal: an 8-decimal feed price, a unit
+  // count, a micro-USDC debt, an LLTV, a percent move. Each is taken as the decimal it prints
+  // as, and health is computed on those exactly (BigInt), then floored to 12 decimals. Every
+  // threshold (1.00, a 2-decimal floor) sits on that grid, so the verdict, the comparison and
+  // the printed number all agree, and no health is ever shown above its true value.
+  const P10 = (k) => 10n ** BigInt(k);
+  function dec(x) {
+    const m = /^(-?)(\d*)(?:\.(\d*))?(?:e([+-]?\d+))?$/i.exec(String(x).trim());
+    if (!m || (m[2] === "" && !m[3])) throw new Error(`Not a decimal: ${x}`);
+    const frac = m[3] || "";
+    let n = BigInt(m[1] + ((m[2] || "0") + frac));
+    let k = frac.length - Number(m[4] || 0);
+    if (k < 0) { n *= P10(-k); k = 0; }
+    return { n, k };
+  }
+  const xmul = (a, b) => ({ n: a.n * b.n, k: a.k + b.k });
+  const xadd = (a, b) => { const k = Math.max(a.k, b.k); return { n: a.n * P10(k - a.k) + b.n * P10(k - b.k), k }; };
+  const xlt = (a, b) => { const k = Math.max(a.k, b.k); return a.n * P10(k - a.k) < b.n * P10(k - b.k); };
+  const xmin = (a, b) => (xlt(b, a) ? b : a);
+  const XZERO = { n: 0n, k: 0 };
+  // (100 - pts) / 100 and (100 + move) / 100, exactly.
+  const pctOff = (pts) => { const b = dec(pts); return { n: 100n * P10(b.k) - b.n, k: b.k + 2 }; };
+  const pctMove = (move) => { const b = dec(move); return { n: 100n * P10(b.k) + b.n, k: b.k + 2 }; };
+  // The Base pool price this page uses for a stock, exact: while frozen, less the band.
+  const poolX = (pool, frozen) => (frozen ? xmul(dec(pool), pctOff(BAND_PTS)) : dec(pool));
+
+  // collateral (exact) x cf / debt, floored to 12 decimals. Infinity with no debt.
+  function healthX(coll, cf, debt) {
+    if (!(debt > 0)) return Infinity;
+    const c = dec(cf), d = dec(debt);
+    const num = coll.n * c.n * P10(d.k + 12);
+    if (num <= 0n) return 0;
+    const q = (num / (d.n * P10(coll.k + c.k))).toString().padStart(13, "0");
+    return Number(`${q.slice(0, -12)}.${q.slice(-12)}`);
+  }
+
   function value(loan, prices, frozen) {
-    let lender = 0, cautious = 0;
+    let lender = 0, cautious = 0, lenderX = XZERO, cautiousX = XZERO;
     const rows = ORDER.filter((s) => loan.units[s] > 0).map((s) => {
       const p = prices[s];
       const lend = p.lending * loan.units[s];
       const pool = p.pool * (frozen ? 1 - BAND_PTS / 100 : 1);
       const low = Math.min(p.lending, pool) * loan.units[s];
       lender += lend; cautious += low;
+      const u = dec(loan.units[s]), lx = dec(p.lending);
+      lenderX = xadd(lenderX, xmul(lx, u));
+      cautiousX = xadd(cautiousX, xmul(xmin(lx, poolX(p.pool, frozen)), u));
       return { stock: s, units: loan.units[s], lending_usd: lend, cautious_usd: low };
     });
-    return { rows, lender_usd: lender, cautious_usd: cautious };
+    const out = { rows, lender_usd: lender, cautious_usd: cautious };
+    // Exact sums ride along unlisted, so the result still prints as JSON.
+    Object.defineProperties(out, { lender_x: { value: lenderX }, cautious_x: { value: cautiousX } });
+    return out;
   }
 
-  // Health to 12 significant digits: float noise (100.16 * 0.625 / 62.60 = 0.9999999999999999)
-  // must not decide a verdict. Every comparison and every display uses this one value.
-  const health = (collateralUsd, cf, debt) => (debt > 0 ? Number(((collateralUsd * cf) / debt).toPrecision(12)) : Infinity);
+  // Health on the lower of a frozen lending price and the Base pool price less the band, for
+  // one stock: the weekend barcode's hour. Same exact rule as check().
+  function lowHealth(frozenPrice, pool, units, cf, debt) {
+    const px = frozenPrice == null ? poolX(pool, true) : xmin(dec(frozenPrice), poolX(pool, true));
+    return healthX(xmul(px, dec(units)), cf, debt);
+  }
+
+  // Health to two places, cut (never rounded up) from the 12-decimal value check() returns,
+  // so a health under 1.00 or under a floor never prints as 1.00 or as the floor.
+  function healthText(h) {
+    if (!Number.isFinite(h)) return "no debt";
+    const t = Math.max(0, h).toFixed(12);
+    return t.slice(0, t.indexOf(".") + 3);
+  }
 
   // The lender liquidates on its own (oracle) price only: liquidation is judged on hLender.
   // Your floor and the safe amount use the lower of the two prices, so they warn early.
   // available: USDC the market can still lend, when known (a Morpho read); null otherwise.
   function check(loan, prices, frozen, available) {
     const v = value(loan, prices, frozen);
-    const hLender = health(v.lender_usd, loan.cf, loan.debt);
-    const hCautious = health(v.cautious_usd, loan.cf, loan.debt);
+    const hLender = healthX(v.lender_x, loan.cf, loan.debt);
+    const hCautious = healthX(v.cautious_x, loan.cf, loan.debt);
     const h = Math.min(hLender, hCautious);
     // An even fall across every stock that takes health from h to x: 1 - x / h.
     const fall = (from, x) => (Number.isFinite(from) ? Math.max(0, 1 - x / from) : 1);
@@ -115,12 +168,12 @@
   // Friday-to-reopen change. moves: [{ weekend, moves: { NVDAc: -2.62, ... } }], percent.
   function replay(loan, prices, weekends) {
     return weekends.map((w) => {
-      let after = 0;
+      let after = XZERO;
       for (const s of ORDER) {
         if (!(loan.units[s] > 0)) continue;
-        after += prices[s].lending * loan.units[s] * (1 + w.moves[s] / 100);
+        after = xadd(after, xmul(xmul(dec(prices[s].lending), dec(loan.units[s])), pctMove(w.moves[s])));
       }
-      const h = health(after, loan.cf, loan.debt);
+      const h = healthX(after, loan.cf, loan.debt);
       return { weekend: w.weekend, health: h, under_floor: h < loan.floor, liquidated: h < 1 };
     });
   }
@@ -244,7 +297,7 @@
     return out;
   }
 
-  const api = { TOKENS, ORDER, BAND_PTS, MORPHO, MARKETS, MORPHO_LLTV_PCT, OTHER, readLoan, value, check, replay, balanceRequests, parseWallet, parseBalances, morphoDebt, debtMicros, otherRequests, parseOther };
+  const api = { TOKENS, ORDER, BAND_PTS, MORPHO, MARKETS, MORPHO_LLTV_PCT, OTHER, readLoan, value, check, replay, lowHealth, healthText, balanceRequests, parseWallet, parseBalances, morphoDebt, debtMicros, otherRequests, parseOther };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.StockLoan = api;
 })(typeof window !== "undefined" ? window : globalThis);

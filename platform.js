@@ -15,11 +15,7 @@
   const usd = (x) => "$" + x.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   // Health to two places, always rounded down and never above the true value, so a health
   // under 1.00 or under the floor never prints as 1.00 or as the floor. 1.13 stays 1.13.
-  const h2 = (h) => {
-    if (!Number.isFinite(h)) return "no debt";
-    const q = Number(h.toPrecision(12)); // the same 12 digits loan.js compares with
-    return (Math.floor(Number((q * 100).toPrecision(12))) / 100).toFixed(2);
-  };
+  const h2 = (h) => L.healthText(h); // loan.js: cut from the same exact value the verdict uses
   const pct = (x, d = 1) => `${x > 0 ? "+" : ""}${(x * 100).toFixed(d)}%`;
   const utc = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "UTC" });
   const at = (s) => `${utc.format(new Date(s * 1000))} UTC`;
@@ -47,13 +43,17 @@
     throw last || new Error("No RPC answered.");
   }
   const walletReads = new Map();
-  function readWallet(address) {
-    const k = address.toLowerCase();
+  // Kept per address and per price block: a wallet read belongs to the prices it was pinned
+  // to, so new prices mean a new read. Any failure, of the prices or the wallet, is dropped
+  // at once, so the next try reads again.
+  async function readWallet(address) {
+    const lv = await getLive();
+    const k = `${address.toLowerCase()}@${lv.block.number}`;
     if (!walletReads.has(k)) {
-      walletReads.set(k, (async () => {
+      for (const old of walletReads.keys()) if (old.startsWith(address.toLowerCase() + "@")) walletReads.delete(old);
+      const p = (async () => {
         // Pin every call to the block the prices were read at: debt is shares times the market
         // totals, and both must come from one state.
-        const lv = await getLive();
         const body = JSON.stringify(L.balanceRequests(address, lv.block.number));
         let last;
         for (const url of rpcs) {
@@ -67,9 +67,10 @@
             return w;
           } catch (e) { last = e; }
         }
-        walletReads.delete(k);
         throw last;
-      })());
+      })();
+      p.catch(() => { if (walletReads.get(k) === p) walletReads.delete(k); });
+      walletReads.set(k, p);
     }
     return walletReads.get(k);
   }

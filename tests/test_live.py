@@ -152,7 +152,9 @@ class LivePageTest(unittest.TestCase):
         page, seen, _ = self.open("fallback")
         self.assertEqual(page.get_attribute("#live", "data-state"), "frozen")
         self.assertIn("base-rpc.publicnode.com", page.inner_text("#live-source"))
-        self.assertEqual(len(seen), 2)
+        # BASE12 (Codex round 9): the first RPC fails once; the second gives the block, then
+        # every price pinned to that block. Three requests, the last two on one RPC.
+        self.assertEqual(len(seen), 3)
         page.close()
         page, _, errors = self.open("fail")
         self.assertEqual(page.get_attribute("#live", "data-state"), "failed")

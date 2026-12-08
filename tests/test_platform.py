@@ -42,7 +42,12 @@ def node(script):
 
 REPLAY = ("const f=require('./tests/fixtures/platform-rpc-7dec.json');"
           "const W=require('./weekend.js'),Live=require('./live.js');"
-          "const stub=async(u,o)=>{const a=f.answers[o.body];return a?{ok:true,status:200,json:async()=>a}:{ok:false,status:500,json:async()=>({})}};")
+          # live.js reads the block, then pins every price to it; the fixture was recorded at "latest".
+          "const head=Object.values(f.answers).map(b=>Array.isArray(b)&&b.some(x=>x.id===10)&&b.find(x=>x.id===1)).find(Boolean);"
+          "const tag=head&&head.result.number;"
+          "const look=(b)=>b===JSON.stringify([{jsonrpc:'2.0',id:1,method:'eth_getBlockByNumber',params:['latest',false]}])?[head]"
+          ":f.answers[b]||f.answers[b.split('\"'+tag+'\"]').join('\"latest\"]').split('[\"'+tag+'\",false]').join('[\"latest\",false]')];"
+          "const stub=async(u,o)=>{const a=look(o.body);return a?{ok:true,status:200,json:async()=>a}:{ok:false,status:500,json:async()=>({})}};")
 
 
 @unittest.skipIf(NODE is None, "node is not installed")
@@ -238,6 +243,36 @@ class Quiet(SimpleHTTPRequestHandler):
         pass
 
 
+HEAD = '[{"jsonrpc":"2.0","id":1,"method":"eth_getBlockByNumber","params":["latest",false]}]'
+
+
+def fixture_block(fix):
+    """The block the fixture's price batch was recorded at, as live.js asks for it."""
+    for batch in fix["answers"].values():
+        ids = {x.get("id"): x for x in batch} if isinstance(batch, list) else {}
+        if 10 in ids and 1 in ids and isinstance(ids[1].get("result"), dict):
+            return ids[1]
+    return None
+
+
+def answer(fix, body):
+    """The recorded answer for a request. live.js reads the block first, then pins every call
+    to it; the fixture was recorded at "latest", so a pinned request is looked up as "latest"
+    only when its tag is the fixture's own block."""
+    if body == HEAD:
+        head = fixture_block(fix)
+        return [head] if head else None
+    a = fix["answers"].get(body)
+    if a is not None:
+        return a
+    head = fixture_block(fix)
+    tag = head and head["result"]["number"]
+    tags = set(re.findall(r'"(0x[0-9a-f]+)"(?:\]|,false\])', body)) - {"0x0"}
+    if not tag or tags != {tag}:
+        return None
+    return fix["answers"].get(body.replace(f'"{tag}"]', '"latest"]').replace(f'["{tag}",false]', '["latest",false]'))
+
+
 def stub(page, mode="ok", fix=None):
     fix = fix or FIX
     seen = []
@@ -247,9 +282,7 @@ def stub(page, mode="ok", fix=None):
         seen.append(body)
         if mode == "fail":
             return route.fulfill(status=503, body="down", headers={"Access-Control-Allow-Origin": "*"})
-        a = fix["answers"].get(body)
-        if a is None:  # wallet reads are pinned to a block; the fixture was recorded at "latest"
-            a = fix["answers"].get(re.sub(r'\},"0x[0-9a-f]+"\]', '},"latest"]', body))
+        a = answer(fix, body)
         if a is None:
             return route.fulfill(status=500, body="not in fixture", headers={"Access-Control-Allow-Origin": "*"})
         route.fulfill(status=200, content_type="application/json", body=json.dumps(a), headers={"Access-Control-Allow-Origin": "*"})
@@ -891,20 +924,31 @@ class PlatformPageTest(unittest.TestCase):
         self.assertIn("(not read)", page.inner_text("#tr-loan"))
 
     def test_health_never_rounds_up_across_a_line(self):
-        # Codex round 7: 125000 / 125000.000001 must not print 1.00 beside "under 1.00".
-        src = (ROOT / "platform.js").read_text()
-        start = src.index("  const h2 = (h) => {")
-        body = src[start:src.index("  };", start) + 4]
-        cases = [125000 / 125000.000001, 1.13, 1.2999999999, 1.3, 2.0, 1 / 3, 100.16 * 0.625 / 62.60]
-        out = node(body + "console.log(JSON.stringify(%s.map(h2)))" % json.dumps(cases))
-        self.assertEqual(out, ["0.99", "1.13", "1.29", "1.30", "2.00", "0.33", "1.00"])
-        # Codex round 8: health exactly 1.00 (1 token at $100.16, LLTV 62.5%, $62.60 owed) is not
-        # under 1.00, and the verdict and the shown figure agree.
-        c = node("const L=require('./loan.js');const c=L.check({units:{NVDAc:1,TSLAc:0,AAPLc:0},debt:62.60,cf:0.625,floor:1.3},"
-                 "{NVDAc:{lending:100.16,pool:100.16},TSLAc:{lending:1,pool:1},AAPLc:{lending:1,pool:1}},false,null);"
-                 "console.log(JSON.stringify([c.health_lender,c.verdict]))")
-        self.assertEqual(c, [1, "UNDER_FLOOR"])
-
+        # Codex rounds 7 to 9: the verdict and the printed health come from one exact value.
+        # Health is computed on the decimals as given (BigInt) and floored to 12 places, so a
+        # value at a line is at it, a value under a line is under it, and neither prints wrong.
+        one = "{NVDAc:{lending:%s,pool:%s},TSLAc:{lending:1,pool:1},AAPLc:{lending:1,pool:1}}"
+        def chk(units, debt, price, floor):
+            return node("const L=require('./loan.js');const c=L.check({units:{NVDAc:%s,TSLAc:0,AAPLc:0},debt:%s,cf:0.625,floor:%s},"
+                        % (units, debt, floor) + one % (price, price) + ",false,null);"
+                        "console.log(JSON.stringify([c.health,c.verdict,L.healthText(c.health)]))")
+        # Round 8: exactly 1.00 (1 token at $100.16, LLTV 62.5%, $62.60 owed) is not under 1.00.
+        self.assertEqual(chk("1", "62.60", "100.16", "1.0"), [1, "OK", "1.00"])
+        # Round 9: $99.999999 x 1.00000001 tokens, $62.50 owed, is truly under 1.00 by 1e-16.
+        h, v, t = chk("1.00000001", "62.50", "99.999999", "1.0")
+        self.assertLess(h, 1); self.assertEqual((v, t), ("LIQUIDATABLE", "0.99"))
+        # The same pair at a 1.30 floor: $100.152 x 0.625 / $48.15 is exactly 1.30.
+        self.assertEqual(chk("1", "48.15", "100.152", "1.3"), [1.3, "OK", "1.30"])
+        self.assertEqual(chk("1", "48.150001", "100.152", "1.3")[1:], ["UNDER_FLOOR", "1.29"])
+        # Printing cuts, never rounds up.
+        cases = [0.999999999999, 1.13, 1.299999999999, 1.3, 2.0, 0.333333333333]
+        out = node("const L=require('./loan.js');console.log(JSON.stringify(%s.map(L.healthText)))" % json.dumps(cases))
+        self.assertEqual(out, ["0.99", "1.13", "1.29", "1.30", "2.00", "0.33"])
+        # A weekend bar graded under 1.00 never prints 1.00: grade uses the same exact rule.
+        bars = node("const W=require('./weekend.js'),L=require('./loan.js');"
+                    "const g=W.grade([{pool:200,gap:0}],{units:1.00000001,debt:62.5,cf:0.625,floor:1.3},99.999999);"
+                    "console.log(JSON.stringify([g[0].cls,L.healthText(g[0].health)]))")
+        self.assertEqual(bars, ["liq", "0.99"])
 
 if __name__ == "__main__":
     unittest.main()

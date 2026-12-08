@@ -11,7 +11,7 @@
   let marketCap = null; // { stock, available } from the last Morpho read
 
   const fmtUsd = (x) => "$" + x.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const fmtH = (h) => (Number.isFinite(h) ? (Math.floor(h * 100) / 100).toFixed(2) : "no debt");
+  const fmtH = (h) => L.healthText(h); // loan.js: cut from the same exact value the verdict uses
   const fmtPct = (x) => (x * 100).toFixed(1) + "%";
   const time = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "UTC" });
   const day = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });

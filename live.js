@@ -84,15 +84,19 @@
     return { rows: out, exact, block, now, frozen: age > FROZEN_AFTER_S, lending_age_s: age };
   }
 
-  function requests() {
+  // tag: one Base block (hex) for the block header, every feed and every pool, so all prices
+  // come from one state. read() resolves it first, on the same RPC. Without one, "latest".
+  function requests(tag) {
+    const t = /^0x[0-9a-f]+$/.test(String(tag)) ? tag : "latest";
     const calls = [{ jsonrpc: "2.0", id: 0, method: "eth_chainId", params: [] },
-                   { jsonrpc: "2.0", id: 1, method: "eth_getBlockByNumber", params: ["latest", false] }];
+                   { jsonrpc: "2.0", id: 1, method: "eth_getBlockByNumber", params: [t, false] }];
     STOCKS.forEach((s, i) => {
-      calls.push({ jsonrpc: "2.0", id: 10 + i, method: "eth_call", params: [{ to: s.feed, data: LATEST_ROUND_DATA }, "latest"] });
-      calls.push({ jsonrpc: "2.0", id: 20 + i, method: "eth_call", params: [{ to: s.pool, data: SLOT0 }, "latest"] });
+      calls.push({ jsonrpc: "2.0", id: 10 + i, method: "eth_call", params: [{ to: s.feed, data: LATEST_ROUND_DATA }, t] });
+      calls.push({ jsonrpc: "2.0", id: 20 + i, method: "eth_call", params: [{ to: s.pool, data: SLOT0 }, t] });
     });
     return calls;
   }
+  const HEAD = [{ jsonrpc: "2.0", id: 1, method: "eth_getBlockByNumber", params: ["latest", false] }];
 
   function parse(answers, now) {
     if (!Array.isArray(answers)) throw new Error("Not a batch answer.");
@@ -116,15 +120,24 @@
     let last;
     for (const url of rpcs || RPCS) {
       try {
-        const ctl = typeof AbortController !== "undefined" ? new AbortController() : null;
-        const timer = ctl ? setTimeout(() => ctl.abort(), 8000) : null;
-        const res = await fetchImpl(url, {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(requests()), signal: ctl ? ctl.signal : undefined,
-        });
-        if (timer) clearTimeout(timer);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const live = parse(await res.json(), Math.floor(Date.now() / 1000));
+        const post = async (calls) => {
+          const ctl = typeof AbortController !== "undefined" ? new AbortController() : null;
+          const timer = ctl ? setTimeout(() => ctl.abort(), 8000) : null;
+          try {
+            const res = await fetchImpl(url, {
+              method: "POST", headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(calls), signal: ctl ? ctl.signal : undefined,
+            });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            return await res.json();
+          } finally { if (timer) clearTimeout(timer); }
+        };
+        // First the block, then every price at that block, both on this RPC.
+        const head = [].concat(await post(HEAD)).find((x) => x && x.id === 1);
+        const tag = head && head.result && head.result.number;
+        if (!/^0x[0-9a-f]+$/.test(String(tag))) throw new Error("No block number.");
+        const live = parse(await post(requests(tag)), Math.floor(Date.now() / 1000));
+        if (live.block.number !== Number(BigInt(tag))) throw new Error("The RPC answered for another block.");
         return { ...live, rpc: url };
       } catch (err) {
         last = err;
