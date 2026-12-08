@@ -515,6 +515,11 @@ class PlatformPageTest(unittest.TestCase):
                 page.wait_for_selector(".verdict")
                 page.wait_for_selector(".unread-note")
                 note = page.inner_text(".unread-note")
+                # Cold review F1-F3: the agent copy names the three stocks the rails read.
+                self.assertIn("This agent owes $3,017.84 on NVDAc, TSLAc and AAPLc, over its", page.inner_text(".verdict"))
+                self.assertIn("Each of its loans against NVDAc, TSLAc and AAPLc is checked", page.inner_text("#view-agents"))
+                self.assertIn("Across this agent's NVDAc, TSLAc and AAPLc loans.", page.inner_text("#view-agents"))
+                self.assertNotIn(" in all", page.inner_text("#view-agents"))
                 self.assertIn("also owes $4,020.68 against GOOGLc", note)
                 self.assertIn("The rails cover NVDAc, TSLAc and AAPLc only", note)
                 page.goto(self.url + "#/room")
@@ -535,6 +540,16 @@ class PlatformPageTest(unittest.TestCase):
         self.assertIn("Could not check", page.inner_text("#ov-lede"))
         self.assertIn("for loans against other stocks", page.inner_text("#ov-lede"))
         self.assertFalse(page.is_visible("#unread"))
+
+    def test_no_read_loan_and_other_markets_unchecked_is_not_none(self):
+        # Cold review F5: with no loan read and the other-markets read failed, the head does not say none.
+        body = node("const L=require('./loan.js');console.log(JSON.stringify(JSON.stringify(L.otherRequests('%s'))))" % WDEAD)
+        fix = {**FIX, "answers": {k: v for k, v in FIX["answers"].items() if k != body}}
+        page, _ = self.open(fix=fix)
+        self.add(page, WDEAD)
+        page.wait_for_selector("#view-overview[data-state=none]")
+        self.assertEqual(page.inner_text("#ov-head"), "No loan this page reads yet.")
+        self.assertIn("Could not check", page.inner_text("#ov-lede"))
 
     def test_a_failed_read_is_tried_again(self):
         # Cold review S1: after Base comes back, the next view reads again without a reload.

@@ -190,7 +190,7 @@
     const others = data.others;
     const notRead = others.length ? ` ${loanWord(others.length)} against ${listStocks(others.map((o) => o.stock))}, ${usd(sumDebt(others))} borrowed, ${others.length === 1 ? "is" : "are"} not read yet: listed below.` : "";
     if (!rows.length) {
-      $("ov-head").textContent = others.length ? "No loan this page reads yet." : "No stock loans yet.";
+      $("ov-head").textContent = others.length || data.unchecked.length ? "No loan this page reads yet." : "No stock loans yet.";
       $("ov-lede").textContent = `${store.wallets.length === 1 ? "This wallet has" : "These wallets have"} no Morpho loan against NVDAc, TSLAc or AAPLc on Base.` + notRead + held(data.reads);
       sec.dataset.state = "none";
     } else {
@@ -403,7 +403,7 @@
       form.append(row);
     };
     const num = (name, v, mode) => { const i = make("input"); i.name = name; i.value = String(v); i.inputMode = mode || "decimal"; return i; };
-    rail("Max borrow, USDC", num("max_borrow", ag.rails.max_borrow), "Across all of this agent's loans.");
+    rail("Max borrow, USDC", num("max_borrow", ag.rails.max_borrow), "Across this agent's NVDAc, TSLAc and AAPLc loans.");
     rail("Min health", num("min_health", ag.rails.min_health), "On the lower of the lending and Base price.");
     rail("Monday gap, %", num("gap_pct", ag.rails.gap_pct), "Health must hold through an open this much lower.");
     const stocks = make("span", "checks");
@@ -501,7 +501,7 @@
         li.append(make("p", "label case", `${ag.name || short(ag.address)} · ${x.stock}`));
         if (x.room.usd > 0) {
           li.append(make("p", "big num", usd(x.room.usd)));
-          li.append(make("p", "body", `May borrow up to this much more, as its spending budget. Limited by ${x.room.limited_by}. After a ${ag.rails.gap_pct}% Monday open lower, health would be ${h2(x.room.health_after_gap)}, at or above your ${h2(ag.rails.min_health)} minimum.`));
+          li.append(make("p", "body", `May borrow up to this much more, as its spending budget. Limited by ${x.room.limited_by}. After a ${ag.rails.gap_pct}% Monday open lower, health would be ${h2(x.room.health_after_gap)}, at or above your ${h2(ag.rails.min_health)} minimum.${v.others && v.others.length ? " This leaves out its loans against other stocks, noted below." : ""}`));
           li.dataset.kind = "borrow";
         } else if (x.repay_to_comply > 0) {
           li.append(make("p", "big num", `Repay ${usd(x.repay_to_comply)}`));
@@ -514,7 +514,7 @@
         }
         ul.append(li);
       }
-      if (!v.loans.length) ul.append(make("li", "note", `${ag.name || short(ag.address)} has no Morpho stock loan yet.`));
+      if (!v.loans.length) ul.append(make("li", "note", `${ag.name || short(ag.address)} has no Morpho loan against ${READ.replace(" and ", " or ")} yet.`));
       if (v.verdict.over_max) { // one figure for the agent, not one per loan
         const over = Math.ceil((v.verdict.total_debt - ag.rails.max_borrow) * 100 - 1e-6) / 100;
         const li = make("li", "proposal"); li.dataset.kind = "repay";

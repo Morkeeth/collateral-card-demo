@@ -43,7 +43,7 @@
       if (!allowed) refusals.push({ rail: "stocks", reason: `${l.stock} is not on this agent's list of stocks.` });
       if (h < rails.min_health) refusals.push({ rail: "min_health", reason: `Health on the lower price is ${fmt2(h)}, under the ${fmt2(rails.min_health)} minimum.` });
       else if (hGap < rails.min_health) refusals.push({ rail: "gap", reason: `After a Monday open ${rails.gap_pct}% lower, health would be ${fmt2(hGap)}, under the ${fmt2(rails.min_health)} minimum.` });
-      if (overMax) refusals.push({ rail: "max_borrow", reason: `This agent owes $${fmtUsd(total)} in all, over its $${fmtUsd(rails.max_borrow)} limit.` });
+      if (overMax) refusals.push({ rail: "max_borrow", reason: `This agent owes $${fmtUsd(total)} on NVDAc, TSLAc and AAPLc, over its $${fmtUsd(rails.max_borrow)} limit.` });
 
       // Repay needed to be back inside the health rails through the gap.
       const repay = hGap < rails.min_health ? ceilCents(l.debt - (coll * (1 - g)) / rails.min_health) : 0;
