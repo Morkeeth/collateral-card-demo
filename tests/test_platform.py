@@ -243,6 +243,9 @@ class Quiet(SimpleHTTPRequestHandler):
         pass
 
 
+# The printing rule before BASE12 (platform.js h2 at 3d0652c). Used only as a fallback, so the
+# round 9 tests can also be run against the old code to show they failed there.
+OLD_H2 = "((x)=>Number.isFinite(x)?(Math.floor(Number((Number(x.toPrecision(12))*100).toPrecision(12)))/100).toFixed(2):'no debt')"
 HEAD = '[{"jsonrpc":"2.0","id":1,"method":"eth_getBlockByNumber","params":["latest",false]}]'
 
 
@@ -923,15 +926,112 @@ class PlatformPageTest(unittest.TestCase):
         self.assertEqual(page.inner_text("#tr-go"), "Could not read this loan")
         self.assertIn("(not read)", page.inner_text("#tr-loan"))
 
-    def test_health_never_rounds_up_across_a_line(self):
-        # Codex rounds 7 to 9: the verdict and the printed health come from one exact value.
-        # Health is computed on the decimals as given (BigInt) and floored to 12 places, so a
-        # value at a line is at it, a value under a line is under it, and neither prints wrong.
+    def page_with_log(self, clock_install=False):
+        ctx = self.browser.new_context(viewport={"width": 1440, "height": 900})
+        self.addCleanup(ctx.close)
+        if clock_install:
+            ctx.clock.install(time=datetime.fromtimestamp(FIX_TIME, timezone.utc))
+        else:
+            ctx.clock.set_fixed_time(datetime.fromtimestamp(FIX_TIME, timezone.utc))
+        return ctx.new_page()
+
+    def restub(self, page, mode="ok", fix=None):
+        for host in HOSTS:
+            page.unroute(host)
+        return stub(page, mode, fix)
+
+    def test_r9_b3_prices_and_wallet_are_read_at_one_block(self):
+        # Codex round 9 blocker 3: the block is read first, then every feed, every pool and the
+        # wallet are pinned to it. Before the fix the price batch asked for "latest".
+        page = self.page_with_log()
+        seen = stub(page)
+        page.goto(self.url)
+        self.add(page, W3D)
+        page.wait_for_selector("#trade[data-state=ready]")
+        tag = fixture_block(FIX)["result"]["number"]
+        self.assertIn(HEAD, seen)
+        prices = [b for b in seen if '"id":10,' in b and '"id":20,' in b]
+        self.assertTrue(prices)
+        for b in prices:
+            self.assertIn(f'"params":["{tag}",false]', b)
+            self.assertNotIn('"latest"', b)
+            self.assertEqual(set(re.findall(r'\},"(0x[0-9a-f]+|latest)"\]', b)), {tag})
+        self.assertLess(seen.index(HEAD), seen.index(prices[0]))
+        wallet = [b for b in seen if W3D.lower()[2:] in b and '"id":40,' in b]
+        self.assertTrue(wallet)
+        for b in wallet:
+            self.assertEqual(set(re.findall(r'\},"(0x[0-9a-f]+|latest)"\]', b)), {tag})
+
+    def test_r9_b4_a_failed_price_read_does_not_stick_to_the_wallet(self):
+        # Codex round 9 blocker 4, part 1: Base down at the first read, then back. Before the fix
+        # the wallet kept its failed read and the desk said it could not read it.
+        page = self.page_with_log()
+        stub(page, "fail")
+        page.goto(self.url)
+        self.add(page, W3D)
+        page.wait_for_selector("#view-overview[data-state=failed]")
+        self.restub(page)
+        page.evaluate("location.hash = '#/room'")
+        page.evaluate("location.hash = '#/'")
+        page.wait_for_selector("#view-overview[data-state=ready]")
+        self.assertEqual(page.inner_text("#ov-head"), "1 loan read, $301.39 borrowed.")
+        self.assertNotIn("Could not read", page.inner_text("#ov-lede"))
+
+    def test_r9_b4_new_prices_mean_a_new_wallet_read(self):
+        # Codex round 9 blocker 4, part 2: after prices are read again at a new block, the wallet
+        # is read again at that block. Before the fix the first read was kept for the address.
+        page = self.page_with_log(clock_install=True)
+        stub(page)
+        page.goto(self.url)
+        self.add(page, W3D)
+        page.wait_for_selector("#trade[data-state=ready]")
+        seen = self.restub(page, fix=SAT)
+        new_tag = fixture_block(SAT)["result"]["number"]
+        self.assertNotEqual(new_tag, fixture_block(FIX)["result"]["number"])
+        # Focus in the floor field: the 5-minute desk re-read skips (never mid-edit), so nothing
+        # clears the wallet cache. Prices go stale; opening the weekend view reads them again.
+        page.focus("#floor")
+        page.clock.run_for(5 * 60 * 1000 + 1000)
+        page.evaluate("location.hash = '#/weekend/%s/NVDAc'" % W3D)
+        for _ in range(40):
+            if any(W3D.lower()[2:] in b and '"id":40,' in b and f'"{new_tag}"]' in b for b in seen):
+                break
+            page.clock.run_for(500)
+            page.wait_for_timeout(50)
+        else:
+            self.fail("the wallet was not read again at the new price block")
+
+    def test_r9_b5_footer_says_what_leaves_the_browser(self):
+        # Codex round 9 blocker 5: the footer said wallets and agents stay in the browser, but
+        # their addresses go to public RPCs. It now says which addresses go and what stays.
+        page, errors = self.open()
+        foot = page.inner_text(".foot")
+        self.assertIn("Stock Desk sends no transactions", foot)
+        self.assertIn("for the loans of the wallet and agent addresses you add", foot)
+        self.assertIn("Your saved lists and rail settings stay in this browser", foot)
+        self.assertNotIn("Your wallets, agents and rails stay", foot)
+        self.assertNotIn("sends nothing. Your browser", foot)
+        self.assertEqual(errors, [])
+
+    def test_r9_b2_a_weekend_bar_under_one_never_prints_one(self):
+        # Codex round 9 blocker 2: grade() used raw floats while printing used 12 digits, so a
+        # bar graded under 1.00 could be labelled "health 1.00". One exact rule now does both.
+        bars = node("const W=require('./weekend.js'),L=require('./loan.js');"
+                    "const g=W.grade([{pool:200,gap:0}],{units:1.00000001,debt:62.5,cf:0.625,floor:1.3},99.999999);"
+                    "console.log(JSON.stringify([g[0].cls,(L.healthText||" + OLD_H2 + ")(g[0].health)]))")
+        self.assertEqual(bars, ["liq", "0.99"])
+
+    def test_r9_b1_health_is_exact_at_and_under_the_lines(self):
+        # Codex rounds 7 to 9 (round 9 blocker 1): the verdict and the printed health come from
+        # one exact value. Health is computed on the decimals as given (BigInt) and floored to
+        # 12 places, so a value at a line is at it, a value under a line is under it, and
+        # neither prints wrong. Before the fix, 12-digit rounding called the 99.999999 case OK.
         one = "{NVDAc:{lending:%s,pool:%s},TSLAc:{lending:1,pool:1},AAPLc:{lending:1,pool:1}}"
+        text = "(L.healthText||" + OLD_H2 + ")"
         def chk(units, debt, price, floor):
             return node("const L=require('./loan.js');const c=L.check({units:{NVDAc:%s,TSLAc:0,AAPLc:0},debt:%s,cf:0.625,floor:%s},"
                         % (units, debt, floor) + one % (price, price) + ",false,null);"
-                        "console.log(JSON.stringify([c.health,c.verdict,L.healthText(c.health)]))")
+                        "console.log(JSON.stringify([c.health,c.verdict," + text + "(c.health)]))")
         # Round 8: exactly 1.00 (1 token at $100.16, LLTV 62.5%, $62.60 owed) is not under 1.00.
         self.assertEqual(chk("1", "62.60", "100.16", "1.0"), [1, "OK", "1.00"])
         # Round 9: $99.999999 x 1.00000001 tokens, $62.50 owed, is truly under 1.00 by 1e-16.
@@ -942,13 +1042,9 @@ class PlatformPageTest(unittest.TestCase):
         self.assertEqual(chk("1", "48.150001", "100.152", "1.3")[1:], ["UNDER_FLOOR", "1.29"])
         # Printing cuts, never rounds up.
         cases = [0.999999999999, 1.13, 1.299999999999, 1.3, 2.0, 0.333333333333]
-        out = node("const L=require('./loan.js');console.log(JSON.stringify(%s.map(L.healthText)))" % json.dumps(cases))
+        out = node("const L=require('./loan.js');console.log(JSON.stringify(%s.map(%s)))" % (json.dumps(cases), text))
         self.assertEqual(out, ["0.99", "1.13", "1.29", "1.30", "2.00", "0.33"])
-        # A weekend bar graded under 1.00 never prints 1.00: grade uses the same exact rule.
-        bars = node("const W=require('./weekend.js'),L=require('./loan.js');"
-                    "const g=W.grade([{pool:200,gap:0}],{units:1.00000001,debt:62.5,cf:0.625,floor:1.3},99.999999);"
-                    "console.log(JSON.stringify([g[0].cls,L.healthText(g[0].health)]))")
-        self.assertEqual(bars, ["liq", "0.99"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -33,7 +33,7 @@
           <p class="lede" id="ov-lede">If you borrow against stock tokens on Base: over a weekend the lending price can stand still while Base trades. See what that does to your loan.</p>
           <dl class="stats" id="stats" hidden>
             <div><dt class="label">Wallets</dt><dd class="num" id="st-wallets"></dd></div>
-            <div><dt class="label">Borrowed</dt><dd class="num" id="st-debt"></dd></div>
+            <div><dt class="label">Borrowed, loans read</dt><dd class="num" id="st-debt"></dd></div>
             <div><dt class="label">Closest health</dt><dd class="num" id="st-health"></dd></div>
             <div><dt class="label">Lending price</dt><dd id="st-weekend"></dd></div>
           </dl>
@@ -58,7 +58,7 @@
           <p class="note tr-est" id="tr-est" hidden></p>
           <button class="go-btn" id="tr-go" type="button">Connect your wallet</button>
           <button class="go-btn go-alt" id="tr-sample" type="button" hidden>Try a sample borrower</button>
-          <p class="note tr-note" id="tr-note"></p>
+          <p class="note tr-note" id="tr-note">Read only. Stock Desk sends nothing.</p>
         </section>
           <div class="loans" id="loans" hidden>
             <div class="loans-head">
@@ -74,6 +74,7 @@
               <button class="arrow" type="submit" aria-label="Add wallet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg></button>
             </div>
             <p class="note" id="add-note" role="status"></p>
+            <p class="sample" id="sample-row" hidden><button class="link" id="sample" type="button">Add the sample borrower</button> <span class="label">a public Morpho NVDAc loan, read live, not ours</span></p>
           </form>
         </div>
 
@@ -83,7 +84,7 @@
         <div class="unread-box" id="unread" hidden>
           <p class="label">Not read yet</p>
           <ul class="loan-list" id="unread-list" data-testid="unread"></ul>
-          <p class="note">Stock Desk finds loans in the other Morpho stock markets on Base (GOOGLc, SPCXc, METAc, AMZNc, MSFTc) but prices only NVDAc, TSLAc and AAPLc so far.</p>
+          <p class="note">Stock Desk finds loans in the other Morpho stock markets on Base (GOOGLc, SPCXc, METAc, AMZNc, MSFTc) but gives them no health or weekend estimate yet. It prices NVDAc, TSLAc and AAPLc.</p>
         </div>
         <div class="wallets-box" id="wallets-box" hidden>
           <p class="label">Your wallets</p>
@@ -96,8 +97,9 @@
           <ul class="legend label" aria-label="Legend">
             <li><i class="k k-ok"></i>Your loan, above your floor</li>
             <li><i class="k k-under"></i>Under your floor</li>
-            <li><i class="k k-liq"></i>Under 1.00</li>
+            <li><i class="k k-liq"></i>Under 1.00 on the lower price</li>
           </ul>
+          <p class="note legend-note">Bars on a loan grade today's loan at each past hour's prices. They are not the health it had then.</p>
         </figure>
       </div>
     </section>
@@ -134,7 +136,7 @@
     <section class="view" id="view-agents" data-testid="agents" data-state="empty" hidden aria-labelledby="ag-head">
       <p class="label">Agents</p>
       <h1 id="ag-head" class="display small">Advisory rails for your agent.</h1>
-      <p class="lede">Add the address your agent borrows from and set what it may do. Each of its loans against NVDAc, TSLAc and AAPLc is checked against these rails.</p>
+      <p class="lede">Add the address your agent borrows from and set what it may do. Each of its loans against NVDAc, TSLAc and AAPLc is checked against these rails. Rails are advice: nothing on chain refuses a borrow.</p>
       <form class="add" id="add-agent" autocomplete="off">
         <div class="add-row two-in">
           <input name="name" placeholder="Agent name" aria-label="Agent name" maxlength="32">
@@ -160,7 +162,7 @@
   </main>
 
   <footer class="foot">
-    <p class="label">Read only. Stock Desk sends nothing. Your browser reads prices and loans from public Base RPCs every 5 minutes, which means sending them your wallet addresses. Your wallets, agents and rails stay in this browser.</p>
+    <p class="label">Read only: Stock Desk sends no transactions. Your browser asks public Base RPCs for prices, and for the loans of the wallet and agent addresses you add, about every 5 minutes. Your saved lists and rail settings stay in this browser.</p>
     <p class="label" id="foot-src"></p>
     <p class="label"><a href="index.html">The earlier single-loan check</a> · <a href="evidence.html">Evidence</a></p>
   </footer>

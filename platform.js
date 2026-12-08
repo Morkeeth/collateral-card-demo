@@ -208,6 +208,8 @@
     $("floor").value = store.floor.toFixed(2);
     renderWallets();
     renderMarket();
+    // The box offers the sample on an empty desk; once a wallet is in, it stays one click away here.
+    $("sample-row").hidden = !has || store.wallets.some((w) => w.address.toLowerCase() === SAMPLE.toLowerCase());
     if (!has) {
       sec.dataset.state = "empty"; $("ov-head").textContent = "Your loan has a weekend."; $("ov-lede").textContent = LEDE;
       $("unread").hidden = true; $("unread-list").replaceChildren(); $("loan-list").replaceChildren();
@@ -350,7 +352,7 @@
     $("tr-note").textContent = action === "connect"
       ? "Connecting shares your wallet's address with this page. Nothing is signed and no transaction is sent. The address goes to public Base RPCs to read its loans."
       : action === "morpho" ? `Read only. Stock Desk sends nothing. Morpho opens on this loan's market with no amount and no wallet: it uses whichever wallet you connect there.${trade.who ? " " + trade.who : ""}`
-      : "";
+      : "Read only. Stock Desk sends nothing.";
   }
 
   function updateTrade() {
@@ -521,7 +523,7 @@
     li.querySelector(".wallet").textContent = walletName(r.l.wallet);
     const c = r.c;
     li.querySelector(".h-num").textContent = h2(c.health);
-    li.querySelector(".h-sub").textContent = h2(c.health_lender) === h2(c.health) ? "" : `${h2(c.health_lender)} on the lender's price`;
+    li.querySelector(".h-sub").textContent = h2(c.health_lender) === h2(c.health) ? "on the lower price" : `on the lower price · ${h2(c.health_lender)} on the lender's`;
     li.dataset.verdict = c.verdict.toLowerCase();
     const fall = c.verdict === "NO_DEBT" ? "no debt" : c.verdict === "OK" ? `can fall ${(c.fall_to_floor * 100).toFixed(1)}% before your floor` : c.verdict === "LIQUIDATABLE" ? "under 1.00 now" : "under your floor now";
     li.querySelector(".loan-meta").textContent = `${usd(Number(r.l.debt))} borrowed · ${fall}`;
@@ -612,7 +614,7 @@
     } else {
       $("wk-head").textContent = wk.live ? `So far this weekend, this loan has been under your floor for ${s.under_floor_hours} of ${g.length} hours.` : `At last weekend's prices, this loan was under your floor for ${s.under_floor_hours} of ${g.length} hours.`;
     }
-    $("wk-lede").textContent = `The lending price for ${pick} stood at $${wk.frozen.price.toFixed(2)} for ${wk.live ? "the last " : ""}${span} while Base traded. One bar per hour: the Base price against that frozen price.${loan ? " Blue marks an hour under your floor at today's loan size, on the lower of the two prices, with the Base price less 0.71%, our forecast's error band." : ""}`;
+    $("wk-lede").textContent = `The lending price for ${pick} stood at $${wk.frozen.price.toFixed(2)} for ${wk.live ? "the last " : ""}${span} while Base traded. One bar per hour: the Base price against that frozen price.${loan ? " Blue marks an hour under your floor at today's loan size, red one under 1.00, on the lower of the two prices, with the Base price less 0.71% (the band of our weekend forecast; its record is below)." : ""}`;
     const facts = $("wk-facts");
     facts.replaceChildren();
     const fact = (k, v) => { facts.append(make("dt", "label", k), make("dd", "num", v)); };
@@ -905,6 +907,7 @@
       save(); location.hash = "#/"; route();
     };
         $("tr-sample").addEventListener("click", sample);
+    $("sample").addEventListener("click", sample);
     startTrade();
     renderWho();
     addEventListener("hashchange", route);
