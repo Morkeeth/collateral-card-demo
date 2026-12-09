@@ -6,7 +6,7 @@ An agent that keeps its savings in tokenized stocks on Base, and borrows USDC ag
 
 **The payment runners are experimental. Do not use them.** No step for judges needs them. They have problems that are not fixed, listed under [known problems](#known-problems-in-the-agent-run).
 
-**Judges: use the [evidence page](https://morkeeth.github.io/collateral-card-demo/evidence.html).** It is read only, and there is nothing to run. The rest of this README is for developers. GitHub's own menu can still reach every file here, including the payment code.
+**Judges: [try the spend replay](https://morkeeth.github.io/collateral-card-demo/) and [check the evidence](https://morkeeth.github.io/collateral-card-demo/evidence.html).** The replay starts with a $40 request cut to $26.31. Enter $5 to see it allowed or $60 to see it refused. Both pages work without a wallet, account or install.
 
 ## The weekend platform
 
@@ -56,9 +56,16 @@ There are five steps. Step 1 runs on your machine. Step 2 describes a saved run,
 
 **1. The agent asks before it spends.** It is Monday 9 November 2026, 00:05 UTC, Sunday evening in New York, before the lending price reopens. The agent wants to spend 40 USDC.
 
+Start the server from the repository root and leave that terminal running.
+
 ```sh
 python3 -B proof/run_desk.py --serve 8851
-curl -s "http://127.0.0.1:8851/desk/spend?usd=40"
+```
+
+Open a second terminal and request the saved $40 decision.
+
+```sh
+curl -fsS "http://127.0.0.1:8851/desk/spend?usd=40"
 ```
 
 ```json
