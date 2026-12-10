@@ -1,35 +1,11 @@
-@font-face {
-  font-family: "Bricolage Grotesque";
-  font-style: normal;
-  font-weight: 400;
-  font-display: swap;
-  src: url("fonts/bricolage-grotesque-latin-400-normal.woff2") format("woff2");
-}
-
-@font-face {
-  font-family: "Bricolage Grotesque";
-  font-style: normal;
-  font-weight: 700;
-  font-display: swap;
-  src: url("fonts/bricolage-grotesque-latin-700-normal.woff2") format("woff2");
-}
-
-@font-face {
-  font-family: "IBM Plex Mono";
-  font-style: normal;
-  font-weight: 500;
-  font-display: swap;
-  src: url("fonts/ibm-plex-mono-latin-500-normal.woff2") format("woff2");
-}
-
 :root {
-  --ink: #0a0a0a;
-  --paper: #ffffff;
-  --base: #0052ff;
-  --liq: #c1121f;
-  --pad: clamp(0.75rem, 2.2vw, 1.75rem);
-  --max: 1120px;
-  --line: #d6dbe4;
+  --ink: var(--color-ink);
+  --paper: var(--color-paper);
+  --base: var(--color-base);
+  --liq: var(--color-danger);
+  --pad: var(--gutter);
+  --max: var(--frame);
+  --line: var(--color-line);
   /* Motion tokens (DESIGN.md section 8). The page has no CSS transitions today; any added must use these. */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
@@ -50,9 +26,9 @@ body {
   margin: 0;
   background: var(--paper);
   color: var(--ink);
-  font-family: "Bricolage Grotesque", sans-serif;
+  font-family: var(--font-desk);
   font-weight: 400;
-  font-size: 1.0625rem;
+  font-size: var(--type-body);
   line-height: 1.45;
   overflow-x: hidden;
 }
@@ -121,7 +97,7 @@ h3 {
   font-size: 0.95rem;
 }
 
-.judge-links a {
+.judge-links a:where(:not(.desk-button)) {
   color: var(--ink);
   text-decoration: underline;
   text-underline-offset: 0.15em;
@@ -131,13 +107,13 @@ h3 {
   font-weight: 700;
 }
 
-a {
+a:where(:not(.desk-button)) {
   color: var(--ink);
   text-underline-offset: 0.15em;
 }
 
 code {
-  font-family: "IBM Plex Mono", monospace;
+  font-family: var(--font-desk);
   font-weight: 500;
   font-size: 0.92em;
 }
@@ -148,7 +124,7 @@ code {
 .num,
 select,
 input[type="number"] {
-  font-family: "IBM Plex Mono", monospace;
+  font-family: var(--font-desk);
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
@@ -216,18 +192,18 @@ input[type="number"] {
 .facts dd {
   margin: 0;
   text-align: right;
-  font-family: "Bricolage Grotesque", sans-serif;
+  font-family: var(--font-desk);
   font-weight: 400;
   color: var(--ink);
 }
 
 .facts dd .num {
-  font-family: "IBM Plex Mono", monospace;
+  font-family: var(--font-desk);
   font-weight: 500;
 }
 
 .facts dd.result {
-  font-family: "Bricolage Grotesque", sans-serif;
+  font-family: var(--font-desk);
   font-weight: 400;
 }
 
@@ -279,7 +255,7 @@ input[type="number"],
   width: auto;
   min-width: 8rem;
   cursor: pointer;
-  font-family: "Bricolage Grotesque", sans-serif;
+  font-family: var(--font-desk);
   font-weight: 700;
   padding-inline: 1.25rem;
 }
@@ -458,32 +434,17 @@ input[type="number"]:focus-visible,
   .desk-table th, .desk-table td { padding: 0.4rem 0.25rem; font-size: 0.85rem; white-space: normal; }
 }
 
-/* First screen: one spend request, the lender's answer and the desk's answer, side by side. */
+/* Spend replay and supporting evidence. */
 .lede { max-width: 44rem; }
 .ask { margin: 1rem 0 1.1rem; }
 .ask-request { margin: 0 0 0.6rem; font-size: 1.15rem; font-weight: 700; max-width: 44rem; }
-.answers { display: grid; grid-template-columns: 1fr 1fr; gap: 0; max-width: 44rem; border-block: 1px solid var(--ink); }
-.answer { padding: 0.7rem 1rem 0.8rem 0; }
-.answer-desk { padding-left: 1rem; border-left: 1px solid var(--ink); }
-.answer p { margin: 0; }
-.answer-who { font-size: 0.95rem; }
-.answer-says { font-size: clamp(1.35rem, 3.6vw, 1.75rem); font-weight: 700; line-height: 1.2; margin-top: 0.15rem; }
-.ask .num, .answer-says .num { font-family: "Bricolage Grotesque", sans-serif; font-weight: 700; }
+.ask .num, .answer-says .num { font-family: var(--font-desk); font-weight: 700; }
 .answer-action { color: var(--base); }
 .answer-why { font-size: 0.95rem; margin-top: 0.35rem; max-width: 24rem; }
 .num:empty:not([hidden]) { display: inline-block; min-width: 4.5ch; height: 0.9em; background: var(--line); vertical-align: -0.05em; }
 .answer-why:empty { min-height: 2.6em; }
-.ask-failed .ask-request, .ask-failed .answer-says { display: none; }
-.answer-says b:empty { display: inline-block; min-width: 5ch; height: 0.9em; background: var(--line); }
 .ask-failed .answer-why { color: var(--liq); }
 .offline { margin-top: 2rem; }
-
-@media (max-width: 560px) {
-  .answers { grid-template-columns: 1fr; }
-  .answer { padding: 0.55rem 0; }
-  .answer-desk { padding-left: 0; border-left: 0; border-top: 1px solid var(--ink); }
-  .ask-request { font-size: 1.05rem; }
-}
 
 /* Try your own spend: one row above the request, then the eight saved weekends. */
 .try { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.5rem 0.75rem; margin: 0 0 0.7rem; max-width: 44rem; }
@@ -491,8 +452,8 @@ input[type="number"]:focus-visible,
 .try-field > span:first-child { font-weight: 700; }
 .try-usd { display: flex; align-items: center; border: 1.5px solid var(--ink); min-height: 44px; padding-left: 0.6rem; background: var(--paper); }
 .try-usd:focus-within { outline: 2px solid var(--base); outline-offset: 2px; }
-.try-usd span { font-family: "IBM Plex Mono", monospace; font-weight: 500; }
-.try input { font-family: "IBM Plex Mono", monospace; font-weight: 500; font-variant-numeric: tabular-nums; font-size: 1rem; color: var(--ink); background: transparent; border: 0; border-radius: 0; padding: 0.55rem 0.6rem 0.55rem 0.2rem; width: 7.5ch; min-height: 41px; }
+.try-usd span { font-family: var(--font-desk); font-weight: 500; }
+.try input { font-family: var(--font-desk); font-weight: 500; font-variant-numeric: tabular-nums; font-size: 1rem; color: var(--ink); background: transparent; border: 0; border-radius: 0; padding: 0.55rem 0.6rem 0.55rem 0.2rem; width: 7.5ch; min-height: 41px; }
 .try input:focus { outline: none; }
 .try input[aria-invalid="true"] { color: var(--liq); }
 .try select { width: auto; min-width: 7.5rem; }
@@ -509,7 +470,6 @@ input[type="number"]:focus-visible,
   .weekends-table th:nth-child(2), .weekends-table td:nth-child(2) { display: table-cell; }
   .weekends-table th, .weekends-table td { font-size: 0.8rem; padding: 0.35rem 0.2rem; }
 }
-.try-invalid .ask-request, .try-invalid .answers { opacity: 0.45; }
 
 /* This weekend, live: today's Base pool price against the lending price, read in the browser. */
 .live { margin-top: 2rem; }
@@ -526,52 +486,57 @@ input[type="number"]:focus-visible,
 .agent-proof { font-size: 0.9rem; }
 .agent-summary { font-weight: 700; max-width: 44rem; }
 
-/* First screen (bar rebuild): one sentence, one input, one result. Black, white and Base blue. */
-.hero { min-height: 100svh; display: flex; flex-direction: column; justify-content: flex-start; gap: 0; margin: calc(var(--pad) * -1) 0 0; padding: clamp(2rem, 12vh, 7rem) 0 1.25rem; max-width: 40rem; }
-.hero-top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.25rem 1rem; margin: 0 0 1.5rem; }
-.brand { margin: 0; font-weight: 700; font-size: 1rem; }
-.brand::before { content: ""; display: inline-block; width: 0.7em; height: 0.7em; margin-right: 0.45em; background: var(--base); vertical-align: -0.02em; }
-.hero h1 { font-size: clamp(2rem, 5.2vw, 3.25rem); line-height: 1.06; margin: 0 0 2rem; max-width: 17ch; }
-.hero .ask { margin: 0; }
-.hero .try { display: block; margin: 0 0 1.5rem; max-width: none; }
-.hero .try-amount { display: block; font-size: 0.95rem; font-weight: 400; margin: 0 0 0.35rem; }
-.hero .try-usd { border: 0; border-bottom: 2px solid var(--ink); min-height: 0; padding: 0 0 0.15rem; max-width: 16rem; font-size: clamp(2rem, 6vw, 2.75rem); }
-.hero .try-usd span { font-weight: 500; }
-.hero .try-usd:focus-within { outline: none; border-bottom-color: var(--base); }
-.hero .try-usd span, .hero .try input { font-family: "Bricolage Grotesque", sans-serif; font-weight: 600; font-variant-numeric: tabular-nums; }
-.hero .try input { font-size: inherit; width: 100%; min-height: 0; padding: 0 0 0 0.15em; }
-.hero .try-note { margin: 0.4rem 0 0; }
-.hero .ask-request { margin: 0.45rem 0 0; font-size: 0.95rem; font-weight: 400; color: #555; }
-.hero .ask-request .num { font-family: "Bricolage Grotesque", sans-serif; font-weight: 400; }
-.hero-result { border-top: 1px solid var(--ink); padding-top: 1rem; }
-.hero-result p { margin: 0; }
-.result-says { font-size: clamp(2rem, 6vw, 2.75rem); font-weight: 700; line-height: 1.1; }
-.result-says .num { font-family: "Bricolage Grotesque", sans-serif; font-weight: 700; }
-.hero-result .answer-why { font-size: 1rem; margin-top: 0.5rem; max-width: 30rem; }
-.hero-result .answer-why:empty { min-height: 2.9em; }
-.result-friday { margin-top: 0.75rem !important; font-size: 0.95rem; color: #555; }
-.result-friday b, .result-friday .num { color: var(--ink); font-family: "Bricolage Grotesque", sans-serif; font-weight: 700; }
-.result-friday b:empty { display: inline-block; min-width: 5ch; height: 0.9em; background: var(--line); }
-.result-says b:empty { display: inline-block; min-width: 5ch; height: 0.9em; background: var(--line); }
-.hero-meta { margin: 0; font-size: 0.85rem; color: #555; }
-.hero-more { margin-top: 2rem; font-size: 0.95rem; align-self: flex-start; }
-.hero-more::after { content: " \2193"; }
+/* Spend ticket */
+.hero {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: calc(100svh - var(--gutter));
+  padding-bottom: var(--space-6);
+}
+.hero-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-2); margin: 0 0 var(--space-3); }
+.hero-top .brand { margin: 0; font-size: var(--type-body); font-weight: 700; }
+.hero-meta, .hero-lede { margin: 0; color: var(--color-muted); }
+.hero-meta { font-size: var(--type-small); }
+.hero h1, .evidence-page h1 { font-size: var(--type-display); line-height: 0.98; letter-spacing: -0.045em; }
+.hero h1 { max-width: 17ch; margin-bottom: var(--space-2); }
+.hero-lede { font-size: var(--type-body); }
+.hero .ask {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  margin: var(--space-4) 0 var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.hero .try, .hero-result { min-width: 0; padding: var(--space-3); }
+.hero .try { display: block; margin: 0; }
+.hero .try-amount, .result-label { margin: 0 0 var(--space-1); font-size: var(--type-small); font-weight: 700; }
+.hero .try-usd { max-width: 9ch; font: 700 var(--type-value)/1 var(--font-desk); font-variant-numeric: tabular-nums; border: 0; border-bottom: 2px solid var(--base); padding: 0; }
+.hero .try input { width: 100%; min-width: 0; font: inherit; }
+.hero .try-note { margin-top: var(--space-1); }
+.hero .ask-request, .hero-result .result-friday { margin: var(--space-1) 0 0; color: var(--color-muted); font: 400 var(--type-small)/1.4 var(--font-desk); }
+.hero .ask-request .num, .hero-result .result-friday .num { font-weight: inherit; }
+.hero-result { color: var(--ink); background: var(--color-wash); border-inline-start: 1px solid var(--line); border-radius: 0 var(--radius) var(--radius) 0; }
+.result-says { margin: 0; color: var(--base); font: 700 var(--type-value)/1.05 var(--font-desk); letter-spacing: -0.025em; font-variant-numeric: tabular-nums; }
+.hero-result[data-action="refuse"] .result-says { color: var(--color-danger); }
+.hero-result .answer-why { margin: var(--space-1) 0 0; font-size: var(--type-body); max-width: 42ch; }
+.answer-why:empty { min-height: 1.5rem; }
 .try-invalid .hero-result { opacity: 0.45; }
-.ask-failed .result-says, .ask-failed .result-friday, .ask-failed .ask-request { display: none; }
-.ask-failed .answer-why { color: var(--liq); }
+.ask-failed .result-says, .ask-failed .result-friday, .ask-failed .ask-request, .ask-failed .result-label { display: none; }
+.demo-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); font-size: var(--type-small); }
 .evidence-links { margin: 0 0 2.5rem; padding-top: 1.5rem; border-top: 1px solid var(--ink); }
 .evidence-links .judge-links { margin-bottom: 1rem; }
-.weekends .try-weekend { display: inline-flex; flex-direction: row; align-items: center; gap: 0.6rem; margin: 0 0 0.75rem; font-size: 0.95rem; }
-.weekends .try-weekend select { width: auto; min-width: 7.5rem; }
-@media (max-width: 560px) {
-  .hero { padding-top: 1.5rem; }
-  .hero-top { margin-bottom: 1.1rem; }
-  .hero h1 { margin-bottom: 1.4rem; }
-  .hero .try { margin-bottom: 1.1rem; }
-  .hero-more { margin-top: 1.25rem; }
+.evidence-page .intro { padding: var(--space-4) 0 var(--space-3); }
+.evidence-page .lede { color: var(--color-muted); }
+.evidence-page .offline { border-top: 1px solid var(--line); padding-top: var(--space-2); }
+
+@media (max-width: 650px) {
+  .hero { justify-content: flex-start; min-height: 0; padding-bottom: var(--space-6); }
+  .hero .ask { grid-template-columns: 1fr; margin-top: var(--space-3); }
+  .hero .try, .hero-result { padding: var(--space-2); }
+  .hero-result { border-inline-start: 0; border-top: 1px solid var(--line); border-radius: 0 0 var(--radius) var(--radius); }
 }
 
-/* Last weekend's forecast against the reopen */
 .forecast { margin-top: 2rem; }
 .forecast-tally { font-weight: 600; margin: 0.5rem 0; }
 @media (max-width: 560px) {
@@ -581,8 +546,6 @@ input[type="number"]:focus-visible,
 .forecast-table .forecast-result { font-weight: 700; }
 
 /* Check your own loan */
-.hero-who { margin: -0.6rem 0 0.7rem; font-size: 1.05rem; }
-.hero-who a { color: var(--base); font-weight: 600; }
 .loan { border-top: 2px solid var(--ink); padding-top: 1.25rem; }
 .loan-form { margin: 0 0 1rem; }
 .loan-wallet { display: flex; flex-direction: column; gap: 0.25rem; margin: 0 0 0.9rem; max-width: 36rem; font-size: 0.95rem; font-weight: 700; }
@@ -590,7 +553,7 @@ input[type="number"]:focus-visible,
 .loan-row input { flex: 1; min-width: 0; }
 .loan-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem 1rem; max-width: 44rem; }
 .loan-field { display: flex; flex-direction: column; justify-content: flex-end; gap: 0.25rem; font-size: 0.95rem; font-weight: 700; }
-.loan input { font-family: "IBM Plex Mono", monospace; font-weight: 500; font-variant-numeric: tabular-nums; font-size: 1rem; color: var(--ink); background: var(--paper); border: 1.5px solid var(--ink); border-radius: 0; padding: 0.55rem 0.6rem; min-height: 44px; width: 100%; box-sizing: border-box; }
+.loan input { font-family: var(--font-desk); font-weight: 500; font-variant-numeric: tabular-nums; font-size: 1rem; color: var(--ink); background: var(--paper); border: 1.5px solid var(--ink); border-radius: 0; padding: 0.55rem 0.6rem; min-height: 44px; width: 100%; box-sizing: border-box; }
 .loan input:focus { outline: 2px solid var(--base); outline-offset: 2px; }
 .loan button { font: inherit; font-weight: 700; color: var(--paper); background: var(--ink); border: 0; border-radius: 0; padding: 0 1rem; min-height: 44px; cursor: pointer; white-space: nowrap; }
 .loan button:focus-visible { outline: 2px solid var(--base); outline-offset: 2px; }
@@ -599,12 +562,12 @@ input[type="number"]:focus-visible,
 .loan[data-state="invalid"] .loan-note, .loan[data-state="failed"] .loan-note { color: var(--liq); }
 .loan-stale { opacity: 0.45; }
 .loan-verdict { font-size: 1.15rem; margin: 0 0 0.9rem; max-width: 44rem; }
-.loan-verdict b { font-family: "Bricolage Grotesque", sans-serif; font-size: clamp(1.6rem, 5vw, 2.2rem); display: block; }
+.loan-verdict b { font-family: var(--font-desk); font-size: clamp(1.6rem, 5vw, 2.2rem); display: block; }
 .loan[data-state="under_floor"] .loan-verdict b, .loan[data-state="liquidatable"] .loan-verdict b { color: var(--liq); }
 .loan-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem 1rem; margin: 0 0 0.9rem; max-width: 44rem; }
 .loan-facts div { border-top: 1px solid var(--line); padding-top: 0.4rem; }
 .loan-facts dt { font-size: 0.9rem; }
-.loan-facts dd { margin: 0; font-family: "IBM Plex Mono", monospace; font-weight: 500; font-variant-numeric: tabular-nums; font-size: 1.05rem; }
+.loan-facts dd { margin: 0; font-family: var(--font-desk); font-weight: 500; font-variant-numeric: tabular-nums; font-size: 1.05rem; }
 .loan-h3 { font-size: 1.05rem; margin: 1.2rem 0 0.3rem; }
 .loan-table td.loan-warn, .loan-table td.loan-bad { font-weight: 700; }
 .loan-table td.loan-bad { color: var(--liq); }

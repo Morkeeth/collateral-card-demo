@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Stock Desk · the weekend platform for stock loans on Base</title>
   <meta name="description" content="Your Morpho loans against NVDAc, TSLAc and AAPLc across your Base wallets, what the weekend does to each, and advisory rails for the agents that borrow for you.">
-  <link rel="preload" href="fonts/newsreader-latin-variable.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="design.css">
   <link rel="stylesheet" href="platform.css">
   <link rel="icon" href="data:,">
 </head>
@@ -28,9 +28,8 @@
     <section class="view" id="view-overview" data-testid="overview" data-state="empty" aria-labelledby="ov-head">
       <div class="desk">
         <div class="desk-side">
-          <p class="label">Your desk</p>
           <h1 id="ov-head" class="display">Your loan has a weekend.</h1>
-          <p class="lede" id="ov-lede">If you borrow against stock tokens on Base: over a weekend the lending price can stand still while Base trades. See what that does to your loan.</p>
+          <p class="lede" id="ov-lede">If you borrow against stock tokens on Base, check your loan at weekend prices.</p>
           <dl class="stats" id="stats" hidden>
             <div><dt class="label">Wallets</dt><dd class="num" id="st-wallets"></dd></div>
             <div><dt class="label">Borrowed, loans read</dt><dd class="num" id="st-debt"></dd></div>
@@ -38,31 +37,36 @@
             <div><dt class="label">Lending price</dt><dd id="st-weekend"></dd></div>
           </dl>
           <!-- THE TRADE BOX: one loan, one move, what it does to health. Read only. -->
-        <section class="trade" id="trade" data-testid="trade" data-mode="repay" data-state="empty" aria-labelledby="tr-title">
-          <h2 class="tr-title" id="tr-title">Repay</h2>
-          <div class="panel" id="tr-panel">
-            <div class="panel-top"><span class="label case" id="tr-in-label">You repay</span><span class="label case" id="tr-owes"></span></div>
-            <div class="panel-row">
-              <input class="amount num" id="tr-amount" inputmode="decimal" placeholder="0" aria-label="Amount in USDC" autocomplete="off">
-              <span class="pill"><select id="tr-loan" aria-label="Loan"></select></span>
+          <section class="trade" id="trade" data-testid="trade" data-mode="repay" data-state="empty" aria-labelledby="tr-title">
+            <h2 class="tr-title" id="tr-title">Repay</h2>
+            <div class="panel" id="tr-panel">
+              <div class="panel-top"><span class="label case" id="tr-in-label">You repay</span><span class="label case" id="tr-owes"></span></div>
+              <div class="panel-row">
+                <input class="amount num" id="tr-amount" inputmode="decimal" placeholder="0" aria-label="Amount in USDC" autocomplete="off">
+                <span class="pill"><select id="tr-loan" aria-label="Loan"></select></span>
+              </div>
+              <div class="panel-foot"><span class="label case">USDC</span><span class="chips" id="tr-chips"></span></div>
             </div>
-            <div class="panel-foot"><span class="label case">USDC</span><span class="chips" id="tr-chips"></span></div>
-          </div>
-          <div class="panel panel-out">
-            <div class="panel-top"><span class="label case">Health after, estimate</span><span class="label case" id="tr-now"></span></div>
-            <div class="panel-row" aria-live="polite"><span class="amount num" id="tr-health">-</span><span class="label case" id="tr-verdict"></span></div>
-            <span class="code mini" id="tr-code" role="img" aria-label=""></span>
-            <p class="panel-foot body" id="tr-week" aria-live="polite"></p>
-          </div>
-          <dl class="tr-details" id="tr-details"></dl>
-          <p class="note tr-est" id="tr-est" hidden></p>
-          <button class="go-btn" id="tr-go" type="button">Connect your wallet</button>
-          <button class="go-btn go-alt" id="tr-sample" type="button" hidden>Try a sample borrower</button>
-          <p class="note tr-note" id="tr-note">Read only. Stock Desk sends nothing.</p>
-        </section>
+            <div class="panel panel-out">
+              <div class="panel-top"><span class="label case">Health after, estimate</span><span class="label case" id="tr-now"></span></div>
+              <div class="panel-row" aria-live="polite"><span class="amount num" id="tr-health">-</span><span class="label case" id="tr-verdict"></span></div>
+              <span class="code mini" id="tr-code" role="img" aria-label=""></span>
+              <p class="panel-foot body" id="tr-week" aria-live="polite"></p>
+            </div>
+            <dl class="tr-details" id="tr-details"></dl>
+            <p class="note tr-est" id="tr-est" hidden></p>
+            <button class="desk-button go-btn" id="tr-sample" type="button" aria-describedby="tr-sample-note" hidden>Try a sample borrower</button>
+            <p class="note tr-note" id="tr-sample-note">Public Morpho loan · Live Base read</p>
+            <button class="desk-button go-btn secondary" id="tr-go" type="button">Connect your wallet</button>
+            <details class="connect-note">
+              <summary>Wallet and transaction details</summary>
+              <p class="note" id="tr-connect-note"></p>
+            </details>
+            <p class="note tr-note" id="tr-note">Read only.</p>
+          </section>
           <div class="loans" id="loans" hidden>
             <div class="loans-head">
-              <p class="label">Loans against NVDAc, TSLAc and AAPLc, closest to your floor first</p>
+              <p class="label">NVDAc, TSLAc and AAPLc · Closest to your floor first</p>
               <label class="floor label">Your floor <input id="floor" value="1.30" inputmode="decimal" aria-label="Your safety floor"></label>
             </div>
             <ul class="loan-list" id="loan-list"></ul>
@@ -74,7 +78,7 @@
               <button class="arrow" type="submit" aria-label="Add wallet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg></button>
             </div>
             <p class="note" id="add-note" role="status"></p>
-            <p class="sample" id="sample-row" hidden><button class="link" id="sample" type="button">Add the sample borrower</button> <span class="label">a public Morpho NVDAc loan, read live, not ours</span></p>
+            <p class="sample" id="sample-row" hidden><button class="link" id="sample" type="button">Add the sample borrower</button> <span class="label">Public Morpho loan · Live Base read</span></p>
           </form>
         </div>
 
@@ -91,7 +95,7 @@
           <ul class="wallet-list" id="wallet-list" aria-label="Your wallets"></ul>
         </div>
         <figure class="market" id="market" data-state="loading">
-          <figcaption class="label" id="market-cap">Last weekend on Base</figcaption>
+          <figcaption class="label" id="market-cap"></figcaption>
           <div class="market-rows" id="market-rows"></div>
           <p class="note" id="market-note"></p>
           <ul class="legend label" aria-label="Legend">
@@ -112,8 +116,17 @@
       <figure class="weekend-code">
         <div class="code tall" id="wk-code" role="img" aria-label=""></div>
         <div class="axis label"><span id="wk-from"></span><span id="wk-mid">Lending price frozen</span><span id="wk-to"></span></div>
+        <ul class="legend label" id="wk-legend" aria-label="Legend" hidden>
+          <li><i class="k k-ok"></i>At or above your floor</li>
+          <li><i class="k k-under"></i>Below your floor</li>
+          <li><i class="k k-liq"></i>Below 1.00</li>
+        </ul>
       </figure>
       <dl class="facts" id="wk-facts"></dl>
+      <details class="weekend-method">
+        <summary>How to read this estimate</summary>
+        <p id="wk-method"></p>
+      </details>
       <div class="two">
         <div>
           <h2 class="label">A Monday open lower, on the lender&rsquo;s price</h2>
@@ -164,7 +177,7 @@
   <footer class="foot">
     <p class="label">Read only: Stock Desk sends no transactions. Your browser asks public Base RPCs for prices, and for the loans of the wallet and agent addresses you add, about every 5 minutes. Your saved lists and rail settings stay in this browser.</p>
     <p class="label" id="foot-src"></p>
-    <p class="label"><a href="index.html">The earlier single-loan check</a> · <a href="evidence.html">Evidence</a></p>
+    <p class="label"><a href="index.html">Spend replay</a> · <a href="evidence.html">Evidence</a></p>
   </footer>
 
   <template id="t-loan">

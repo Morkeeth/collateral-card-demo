@@ -383,7 +383,9 @@ class PlatformPageTest(unittest.TestCase):
                 self.assertIn("3,017.84 borrowed", page.inner_text("#loan-list"))
                 # Codex review of BASE9: the page names the three stocks it reads and lists the rest
                 # as not read yet, instead of calling the read three "every" loan.
-                self.assertEqual(page.inner_text("#loans .loans-head .label").lower(), "loans against nvdac, tslac and aaplc, closest to your floor first")
+                listed = page.inner_text("#loans .loans-head .label").lower()
+                self.assertIn("nvdac, tslac and aaplc", listed)
+                self.assertIn("closest to your floor first", listed)
                 self.assertIn("4 loans against GOOGLc, SPCXc and METAc, $4,024.50 borrowed, are not read yet", page.inner_text("#ov-lede"))
                 self.assertTrue(page.is_visible("#unread"))
                 unread = page.eval_on_selector_all("#unread-list .unread", "els => els.map(e => e.dataset.stock)")

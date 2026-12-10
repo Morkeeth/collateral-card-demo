@@ -1,0 +1,65 @@
+@font-face {
+  font-family: "Bricolage Grotesque";
+  src: url("fonts/bricolage-grotesque-latin-400-normal.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Bricolage Grotesque";
+  src: url("fonts/bricolage-grotesque-latin-700-normal.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+
+:root {
+  --color-paper: #fff;
+  --color-surface: #f5f7fb;
+  --color-wash: #eaf0ff;
+  --color-ink: #122039;
+  --color-muted: #4b5c75;
+  --color-line: #d3dded;
+  --color-base: #0052ff;
+  --color-danger: #ad192f;
+  --font-desk: "Bricolage Grotesque", "Helvetica Neue", sans-serif;
+  --type-small: 0.875rem;
+  --type-body: 1rem;
+  --type-value: clamp(1.75rem, 3.8vw, 2.75rem);
+  --type-display: clamp(2.5rem, 5.8vw, 5rem);
+  --space-1: 0.5rem;
+  --space-2: 1rem;
+  --space-3: 1.5rem;
+  --space-4: 2rem;
+  --space-6: 3rem;
+  --space-8: 4rem;
+  --frame: 70rem;
+  --gutter: clamp(1rem, 5vw, 3rem);
+  --radius: 0.5rem;
+}
+
+[hidden] { display: none !important; }
+
+:where(a, button, input, select, summary):focus-visible {
+  outline: 2px solid var(--color-base);
+  outline-offset: 3px;
+}
+
+.desk-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--color-base);
+  border-radius: var(--radius);
+  background: var(--color-base);
+  color: var(--color-paper);
+  font: 700 var(--type-body)/1.2 var(--font-desk);
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.desk-button:hover { text-decoration: underline; text-underline-offset: 0.16em; }
+.desk-button.secondary { color: var(--color-ink); background: transparent; border-color: var(--color-line); }
+.desk-button:disabled { color: var(--color-muted); background: var(--color-surface); border-color: var(--color-line); cursor: default; }

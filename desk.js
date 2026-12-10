@@ -34,15 +34,12 @@
   function shortWhy(d, a, capLimit) {
     const h = a.without_desk.health, under = a.floor_breached_without_desk;
     const side = `${under ? "under" : "above"} the ${a.floor} floor`;
-    const full = money.format(a.requested_usd);
-    if (capLimit) return `Over the owner's ${capLimit} weekly limit. Full ${full} at reopen: health ${h}.`;
-    if (d.action === "ALLOW") return `At reopen: health ${h}, ${side}.${under ? " A miss." : ""}`;
+    if (capLimit) return `Over the ${capLimit} weekly limit. At reopen: ${h} with the full spend.`;
+    if (d.action === "ALLOW") return `Health at reopen: ${h}, ${side}.${under ? " A miss." : ""}`;
     const first = d.action === "REFUSE" ? `${d.reason} ` : "";
     const keptSide = a.floor_breached_with_desk ? "still under" : "above";
-    const desk = d.action === "CUT"
-      ? `Cut to ${money.format(Number(d.allowed_usd))} keeps health at ${a.with_desk.health} at reopen, ${keptSide} the ${a.floor} floor.`
-      : `Spending nothing keeps health at ${a.with_desk.health} at reopen, ${keptSide} the ${a.floor} floor.`;
-    return `${first}${desk} The full ${full} would leave ${h}, ${side}.${under ? "" : " A false alarm."}`;
+    const comparison = `Health at reopen: ${a.with_desk.health}, ${keptSide} the ${a.floor} floor. Full spend: ${h}.`;
+    return `${first}${comparison}${under ? "" : " A false alarm."}`;
   }
 
   function ask(r) {
@@ -54,6 +51,7 @@
     set("ask-lender", money.format(r.desk.spend.lender_would_allow_usd));
     const verbs = { ALLOW: "Allowed", CUT: "Cut to", REFUSE: "Refused" };
     set("ask-action", verbs[c.action] || c.action);
+    document.querySelector(".hero-result").dataset.action = c.action.toLowerCase();
     set("ask-allowed", c.action === "REFUSE" ? "" : money.format(c.allowed_usd));
     set("ask-why", r.after_reopen ? shortWhy(c, r.after_reopen) : shown(c));
   }
@@ -136,6 +134,7 @@
     const verbs = { ALLOW: "Allowed", CUT: "Cut to", REFUSE: "Refused" };
     const action = document.getElementById("ask-action");
     action.textContent = verbs[d.action] || d.action;
+    document.querySelector(".hero-result").dataset.action = d.action.toLowerCase();
     const allowed = document.getElementById("ask-allowed");
     allowed.textContent = d.action === "CUT" ? money.format(d.allowed_usd) : d.action === "ALLOW" ? money.format(d.amount_usd) : "";
     allowed.hidden = d.action === "REFUSE";

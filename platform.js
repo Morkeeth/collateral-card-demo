@@ -202,6 +202,13 @@
     renderWho();
     const sec = $("view-overview");
     const has = store.wallets.length > 0;
+    const loans = $("loans");
+    const tradeBox = $("trade");
+    if (store.wallets.length === 1 && store.wallets[0].sample) {
+      if (loans.nextElementSibling !== tradeBox) loans.after(tradeBox);
+    } else if (tradeBox.nextElementSibling !== loans) {
+      loans.before(tradeBox);
+    }
     $("loans").hidden = !has;
     $("stats").hidden = true;
     $("wallets-box").hidden = !has;
@@ -349,10 +356,15 @@
     go.dataset.action = action;
     go.disabled = action === "none";
     if (href) go.dataset.href = href; else delete go.dataset.href;
-    $("tr-note").textContent = action === "connect"
+    const note = $("tr-note");
+    const connect = $("tr-connect-note");
+    connect.parentElement.hidden = action !== "connect";
+    note.hidden = action === "connect";
+    note.textContent = action === "connect"
       ? "Connecting shares your wallet's address with this page. Nothing is signed and no transaction is sent. The address goes to public Base RPCs to read its loans."
       : action === "morpho" ? `Read only. Stock Desk sends nothing. Morpho opens on this loan's market with no amount and no wallet: it uses whichever wallet you connect there.${trade.who ? " " + trade.who : ""}`
       : "Read only. Stock Desk sends nothing.";
+    connect.textContent = action === "connect" ? note.textContent : "";
   }
 
   function updateTrade() {
@@ -393,7 +405,7 @@
     if (!r) {
       const st = trade.status || {};
       chips();
-      let why = trade.notice || "Connect a wallet, add an address below, or try the sample borrower. Your loan and its weekend show here.";
+      let why = trade.notice || "";
       if (st.failed) why = st.failed;
       else if (store.wallets.length) {
         const pre = trade.notice ? trade.notice + " " : "";
@@ -563,7 +575,11 @@
     const reads = await Promise.all(Live.STOCKS.map((s) => readWeekend(s.stock).then((wk) => ({ s, wk }), () => ({ s, wk: null }))));
     if (gen !== marketGen) return; // the feeds changed state while this read ran: a newer render owns the chart
     box.replaceChildren();
-    const ok = reads.filter((x) => x.wk);
+    const ok = reads.filter(({ wk }) => wk?.bars.some((bar) => Number.isFinite(bar.gap)));
+    if (!ok.length) {
+      fig.dataset.state = "failed";
+      return;
+    }
     let span = { from: Math.min(...ok.map((x) => x.wk.bars.length ? x.wk.bars[0].t : Infinity)),
                  to: Math.max(...ok.map((x) => x.wk.bars.length ? x.wk.bars[x.wk.bars.length - 1].t : -Infinity)) };
     if (span.to - span.from > 4 * 86400) span = { from: NaN }; // stocks on different weekends: no shared axis
@@ -576,7 +592,6 @@
       const g = W.grade(wk.bars, null);
       drawCode(code, g, `${s.stock} ${wk.live ? "this" : "last"} weekend: ${g.length} hours, one bar per hour`, Number.isFinite(span.from) ? span : null);
     }
-    if (!ok.length) { $("market-note").textContent = "Could not read last weekend from Base right now."; fig.dataset.state = "failed"; return; }
     const lead = ok[0].wk;
     const sum = ok.map(({ s, wk }) => { const m = W.summary(W.grade(wk.bars, null), wk.frozen, wk.reopen); return `${s.stock} ${m.worst_gap == null ? "none read" : pct(m.worst_gap, 2)}`; });
     $("market-cap").textContent = lead.live ? "This weekend on Base, live" : "Last weekend on Base";
@@ -609,12 +624,16 @@
     if (!r) {
       $("wk-head").textContent = store.wallets.length ? `No loan against ${pick} in your wallets.` : `${pick}, ${wk.live ? "this" : "last"} weekend.`;
     } else if (s.under_floor_hours === 0) {
-      $("wk-head").textContent = (wk.live ? "So far this weekend, this loan has held your floor every hour" : "At last weekend's prices, this loan held your floor every hour") +
+      $("wk-head").textContent = (wk.live ? "So far this weekend, this loan has held your floor every hour" : "Held your floor all weekend") +
         (s.missing ? ` read. ${s.missing} hours were not read.` : ".");
     } else {
-      $("wk-head").textContent = wk.live ? `So far this weekend, this loan has been under your floor for ${s.under_floor_hours} of ${g.length} hours.` : `At last weekend's prices, this loan was under your floor for ${s.under_floor_hours} of ${g.length} hours.`;
+      $("wk-head").textContent = wk.live ? `So far this weekend, this loan has been under your floor for ${s.under_floor_hours} of ${g.length} hours.` : `Loan under your floor for ${s.under_floor_hours} of ${g.length} hours.`;
     }
-    $("wk-lede").textContent = `The lending price for ${pick} stood at $${wk.frozen.price.toFixed(2)} for ${wk.live ? "the last " : ""}${span} while Base traded. One bar per hour: the Base price against that frozen price.${loan ? " Blue marks an hour under your floor at today's loan size, red one under 1.00, on the lower of the two prices, with the Base price less 0.71% (the band of our weekend forecast; its record is below)." : ""}`;
+    $("wk-lede").textContent = `${pick} lending price ${wk.live ? "has held" : "held"} at $${wk.frozen.price.toFixed(2)} for ${wk.live ? "the last " : ""}${span} while Base traded.`;
+    $("wk-legend").hidden = !loan;
+    $("wk-method").textContent = "One bar per hour compares the Base pool price with the frozen lending price." + (loan
+      ? " The estimate uses today's loan size and the lower of the lending price or the Base pool price less 0.71%."
+      : "");
     const facts = $("wk-facts");
     facts.replaceChildren();
     const fact = (k, v) => { facts.append(make("dt", "label", k), make("dd", "num", v)); };

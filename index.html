@@ -5,28 +5,34 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Stock Desk for agents</title>
   <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="design.css">
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <main class="page">
     <header class="intro hero">
-      <div class="hero-top"><p class="brand">Stock Desk for agents &middot; <a href="app.html">Open the weekend platform</a></p><p class="hero-meta"><span id="ask-when">Saved replay</span> &middot; simulated loan</p></div>
-      <h1 data-testid="problem">Borrow against stock tokens on Base? Your lender&rsquo;s price freezes on Friday.</h1>
-      <p class="hero-who"><a href="#own-loan-heading">Check your own loan</a>, or see the agent desk on one weekend:</p>
-      <section class="ask" aria-label="One spend request and the desk's answer">
+      <div class="hero-top"><p class="brand">Stock Desk</p><p class="hero-meta">Simulated loan · <span id="ask-when">Saved replay</span></p></div>
+      <h1 data-testid="problem">The lending price freezes on Friday.</h1>
+      <p class="hero-lede">Stock Desk checks the Base pool price before your agent spends.</p>
+      <section class="ask" aria-label="Spend request and decision">
         <form class="try" id="try" data-testid="try" aria-label="Your agent's spend" novalidate>
-          <label class="try-field try-amount" for="try-amount">Your agent asks to spend</label>
+          <label class="try-field try-amount" for="try-amount">Change the agent’s spend</label>
           <span class="try-usd"><span aria-hidden="true">$</span><input id="try-amount" name="amount" type="text" inputmode="decimal" autocomplete="off" value="40.00" aria-describedby="try-note ask-split" disabled /></span>
           <p class="try-note" id="try-note" role="status"></p>
           <p class="ask-request" data-testid="agent-request"><span class="num" id="ask-amount"></span><span id="ask-split"></span></p>
         </form>
         <div class="hero-result" data-testid="decision" aria-live="polite">
-          <p class="result-says"><b class="answer-action" id="ask-action"></b> <span class="num" id="ask-allowed"></span></p>
+          <p class="result-label">Stock Desk decision</p>
+          <p class="result-says"><b id="ask-action"></b> <span class="num" id="ask-allowed"></span></p>
           <p class="answer-why" id="ask-why"></p>
-          <p class="result-friday" data-testid="lender-answer"><span>Owner&rsquo;s Friday-price and weekly limits</span> <b id="ask-lender-word"></b> <span class="num" id="ask-lender"></span></p>
+          <p class="result-friday" data-testid="lender-answer"><span>Within Friday and weekly limits?</span> <b id="ask-lender-word"></b> <span class="num" id="ask-lender"></span></p>
         </div>
       </section>
-      <a class="hero-more" href="#evidence-heading">Evidence below</a>
+      <nav class="demo-actions" aria-label="Next steps">
+        <a class="desk-button" href="app.html">Open the loan desk</a>
+        <a href="evidence.html">Evidence</a>
+        <a href="#own-loan-heading">Check your own loan</a>
+      </nav>
     </header>
 
     <section class="loan" id="loan" data-testid="loan" data-state="idle" aria-labelledby="own-loan-heading">
